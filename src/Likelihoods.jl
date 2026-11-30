@@ -337,6 +337,7 @@ function GetFisherInfoFn(DS::AbstractDataSet, model::ModelOrFunction, dmodel::Mo
     ADmode isa Symbol && (ADmode = Val(ADmode))
     if UseHess
         @assert !isnothing(LogLikelihoodFn)
+        @warn "GetFisherInfoFn: Using AutoDiff Hessian of negative log-likelihood instead of actual Fisher Information, which is the expected Hessian."
         NL = Negate(LogLikelihoodFn)
         Fkw, Fkw! = GetHess(ADmode, NL), GetHess!(ADmode, NL)
         F, F! = if UseCachedConfig && ADmode isa Val{:ForwardDiff}
@@ -368,6 +369,7 @@ function GetFisherInfoFn(DS::AbstractDataSet, model::ModelOrFunction, dmodel::Mo
         FisherInformationWithKw!(M::AbstractMatrix{<:Number}, θ::AbstractVector{<:Number}; kwargs...) = Fkw!(M, θ; Kwargs..., kwargs...)
         MergedMethods(KwargCallWrapper(FisherInformation, FisherInformationWithKw), KwargCallWrapper(FisherInformation!, FisherInformationWithKw!))
     else
+        DS isa DataSetExact && !(ydist(DS) isa Distributions.AbstractMvNormal) && @warn "GetFisherInfoFn: Approximating Fisher Information of non-normal data of type $(typeof(ydist(DS))) as Fisher Information of normal distribution."
         FisherMetricFn(θ::AbstractVector{<:Number}; kwargs...) = _FisherMetric(DS, model, dmodel, θ; Kwargs..., kwargs...)
         FisherMetricFn(M::AbstractMatrix{<:Number}, θ::AbstractVector{<:Number}; kwargs...) = copyto!(M, FisherMetricFn(θ; Kwargs..., kwargs...))
         if !IncludePrior || isnothing(LogPriorFn)
@@ -475,7 +477,9 @@ FullLiftedLogLikelihoodAfterEmbedding(DM::AbstractDataModel; kwargs...) = FullLi
 FullLiftedLogLikelihoodAfterEmbedding(DS::AbstractDataSet, model::ModelOrFunction, LogPriorFn::Nothing, pd::Int; kwargs...) = LiftedLogLikelihood(DS)∘LiftedEmbedding(DS, model, pd; kwargs...)
 function FullLiftedLogLikelihoodAfterEmbedding(DS::AbstractDataSet, model::ModelOrFunction, LogPriorFn::Function, pd::Int; Kwargs...)
     L = LiftedLogLikelihood(DS)∘LiftedEmbedding(DS, model, pd; Kwargs...)
-    ℓ(Xθ::AbstractVector{<:Number}; kwargs...) = L(Xθ; kwargs...) + EvalLogPrior(LogPriorFn, SafeView(Xθ, length(Xθ)-pd+1:length(Xθ)))
+    function ℓ(Xθ::AbstractVector{T}; kwargs...)::T where T<:Number
+        L(Xθ; kwargs...) + EvalLogPrior(LogPriorFn, SafeView(Xθ, length(Xθ)-pd+1:length(Xθ)))
+    end
 end
 FullLiftedNegLogLikelihoodAfterEmbedding(args...; kwargs...) = Negate(FullLiftedLogLikelihoodAfterEmbedding(args...; kwargs...))
 
@@ -490,9 +494,14 @@ Computes Fisher metric, taking into account x-uncertainties.
     Ignores error parameters and does not take into account priors.
 """
 function FullFisherMetric(DM::AbstractDataModel, XP::AbstractVector; ADmode::Union{Val,Symbol}=Val(:ForwardDiff), kwargs...)
+    @assert !HasEstimatedUncertainties(DM)
     J = GetJac(ADmode, LiftedEmbedding(DM))(XP);      transpose(J) * InvCov(dist(DM)) * J
 end
-
+function FullFisherMetric(DM::AbstractDataModel; kwargs...)
+    FullFisherInfoFn(θ::AbstractVector; Kwargs...) = FullFisherMetric(DM, θ; kwargs..., Kwargs...)
+    # Fake in-place overload
+    FullFisherInfoFn(F::AbstractMatrix, θ::AbstractVector; Kwargs...) = copyto!(F, FullFisherMetric(DM, θ; kwargs..., Kwargs...))
+end
 
 """
     GeneralizedDOF(DM::AbstractDataModel; meth=Newton(;linesearch=LineSearches.BackTracking()), MLE::AbstractVector{<:Number}=MLE(DM), kwargs...)

@@ -701,12 +701,14 @@ Computes the forward propagation of the parameter covariance to the residuals. T
 Matrix `C` corresponds to a parameter covariance matrix `Σ` which has been properly scaled according to a desired confidence level.
 """
 function VariancePropagation(DM::AbstractDataModel, mle::AbstractVector, C::AbstractMatrix; Confnum::Real=1, dof::Int=DOF(DM), Model::ModelOrFunction=Predictor(DM), dModel::ModelOrFunction=dPredictor(DM), 
-                            yInvErrorModel::Union{Nothing,Function}=HasEstimatedUncertainties(DM) ? yinverrormodel(Data(DM)) : nothing, IC::Real=icdfThreshold(dof,Confnum),
+                            yInvErrorModel::Union{Nothing,Function}=HasEstimatedUncertainties(DM) ? yinverrormodel(Data(DM)) : nothing, IC::Real=icdfThreshold(dof,Confnum), IsLifted::Bool=false,
                             xdim::Int=xdim(DM), ydim::Int=ydim(DM), Validation::Bool=false, InterpolateDataUncertainty::Bool=false, ADmode::Val=Val(:ForwardDiff), verbose::Bool=true)
     @assert dof > 0;    @assert Confnum > 0
     JacobianWindup(J::AbstractMatrix, ydim::Int) = size(J,1) == ydim ? [J] : map(yinds->view(J, yinds, :), Iterators.partition(1:size(J,1), ydim))
     SplitPars = SplitErrorParams(DM)(mle)
-    normalparamsNoXs, yerrorparams = SkipXs(DM)(SplitPars[1]), SplitPars[end]
+    ## If IsLifted, then SkipXs already included in Predictor and dPredictor, so don't need to apply it again here
+    normalparamsNoXs, yerrorparams = (IsLifted ? identity : SkipXs(DM))(SplitPars[1]), SplitPars[end]
+    SplitterJ = IsLifted ? Eye(length(mle)) : SplitterJacNormalParams(DM)(mle)
     # As function of independent variable x
     YsigmaGenerator = if isnothing(yInvErrorModel)
         # If Validation Band, add data uncertainty for single point to 
@@ -739,7 +741,6 @@ function VariancePropagation(DM::AbstractDataModel, mle::AbstractVector, C::Abst
     end
     Sqrt(M::Real, x) = sqrt(YsigmaGenerator(x) + M)
     # Make sure that missings expected in data are not filtered out, e.g. by CompositeDataSet method
-    SplitterJ = SplitterJacNormalParams(DM)(mle)
     embeddingMatrix(DM::AbstractDataModel, normalparamsNoXs::AbstractVector{<:Number}, X::AbstractVector) = EmbeddingMatrix(Val(true), dModel, normalparamsNoXs, X) * SplitterJ
 
     VarCholesky1(x::Number) = (J = dModel(x, normalparamsNoXs)*SplitterJ;   CholeskyU(J * C * transpose(J),x))

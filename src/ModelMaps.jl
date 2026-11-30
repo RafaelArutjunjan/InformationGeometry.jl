@@ -266,7 +266,7 @@ GetParameterNames(p::AbstractVector) = CreateSymbolNames(length(p), "θ")
 
 
 # Includes names of estimated x-parameters
-function _FullNames(DM::AbstractDataModel)
+function _FullNames(DM::AbstractNonConditionGrid)
     if xdim(DM) == 1
         [CreateSymbolNames(Npoints(DM), "x"); pnames(DM)]
     else
@@ -283,7 +283,7 @@ xdim(M::ModelMap)::Int = M.xyp[1]
 ydim(M::ModelMap)::Int = M.xyp[2]
 pdim(M::ModelMap)::Int = M.xyp[3]
 
-function ModelMappize(DM::AbstractDataModel; pnames::AbstractVector{<:StringOrSymb}=Symbol[])
+function ModelMappize(DM::AbstractNonConditionGrid; pnames::AbstractVector{<:StringOrSymb}=Symbol[])
     NewMod = Predictor(DM) isa ModelMap ? Predictor(DM) : ModelMap(Predictor(DM), (xdim(DM), ydim(DM), pdim(DM)); pnames=pnames)
     NewdMod = dPredictor(DM) isa ModelMap ? dPredictor(DM) : ModelMap(dPredictor(DM), (xdim(DM), ydim(DM), pdim(DM)); pnames=pnames)
     DataModel(Data(DM), NewMod, NewdMod, MLE(DM), LogLikeMLE(DM), LogPrior(DM), true)
@@ -425,7 +425,7 @@ For vector-valued transformations, see [`ModelEmbedding`](@ref).
 function ComponentwiseModelTransform(DM::AbstractDataModel, F::Function, idxs::BoolVector=trues(pdim(DM)); kwargs...)
     ComponentwiseModelTransform(DM, F, x->invert(F,x), idxs; kwargs...)
 end
-function ComponentwiseModelTransform(DM::AbstractDataModel, F::Function, inverseF::Function, idxs::BoolVector=trues(pdim(DM)); SkipOptim::Bool=true, SkipTests::Bool=true, kwargs...)
+function ComponentwiseModelTransform(DM::AbstractNonConditionGrid, F::Function, inverseF::Function, idxs::BoolVector=trues(pdim(DM)); SkipOptim::Bool=true, SkipTests::Bool=true, kwargs...)
     @assert length(idxs) == pdim(DM) || HasEstimatedUncertainties(DM) # Error parameters not forwarded to model map anyway
     sum(idxs) == 0 && return DM
     DataModel(Data(DM), ComponentwiseModelTransform(Predictor(DM), idxs, F, inverseF), _Apply(MLE(DM), inverseF, idxs), EmbedLogPrior(DM, θ->_Apply(θ, F, idxs)); SkipOptim, SkipTests, kwargs...)

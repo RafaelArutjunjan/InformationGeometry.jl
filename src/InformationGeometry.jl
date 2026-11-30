@@ -105,10 +105,13 @@ export GetGrad!, GetHess!, GetJac!, GetMatrixJac!
 
 
 abstract type AbstractDataSet end
+# Can be ConditionGrid or DataModel:
 abstract type AbstractDataModel end
 abstract type AbstractConditionGrid <: AbstractDataModel end
+# Explicitly excludes ConditionGrid and only allows DataModel-like:
 abstract type AbstractNonConditionGrid <: AbstractDataModel end
 abstract type AbstractPEtabBasedConditionGrid <: AbstractConditionGrid end
+
 abstract type Cuboid end
 abstract type AbstractProfiles end
 abstract type AbstractSingleProfile end

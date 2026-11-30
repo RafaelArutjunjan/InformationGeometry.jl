@@ -106,11 +106,11 @@ RecipesBase.@recipe function f(DM::AbstractDataModel, mle::AbstractVector{<:Numb
         end
     end
 end
-predictedY(DM::AbstractDataModel, mle::AbstractVector{<:Number}=MLE(DM), X::AbstractVector=xdata(DM)) = predictedY(Data(DM), Predictor(DM), mle, X)
+predictedY(DM::AbstractDataModel, mle::AbstractVector{<:Number}=MLE(DM), X::AbstractVector=xdata(DM)) = _predictedY(Data(DM), Predictor(DM), GetOnlyModelParams(DM)(mle), X)
 
-function predictedY(DS::AbstractDataSet, model::ModelOrFunction, mle::AbstractVector{<:Number}, X::AbstractVector=xdata(DS))
+function _predictedY(DS::AbstractDataSet, model::ModelOrFunction, OnlyModelParsMle::AbstractVector{<:Number}, X::AbstractVector=xdata(DS))
     # Ignore structure of missing values for CompositeDataSet for dense prediction curve
-    Y = EmbeddingMap(Val(true), model, GetOnlyModelParams(DS)(mle), X)
+    Y = EmbeddingMap(Val(true), model, OnlyModelParsMle, X)
     ydim(DS) == 1 ? Y : (ydim(DS) ≤ Npoints(DS) ? Unpack(Windup(Y, ydim(DS))) : transpose(Unpack(Windup(Y, ydim(DS)))))
 end
 
@@ -364,11 +364,11 @@ end
 
 
 
-ResidualStandardError(DM::AbstractDataModel, mle::AbstractVector{<:Number}=MLE(DM); kwargs...) = ResidualStandardError(Data(DM), Predictor(DM), mle; kwargs...)
-function ResidualStandardError(DS::AbstractDataSet, model::ModelOrFunction, MLE::AbstractVector{<:Number}; verbose::Bool=true)
-    Npoints(DS) ≤ length(MLE) && ((verbose && @warn "Too few data points to compute RSE"); return nothing)
-    ydiff = ydata(DS) - EmbeddingMap(DS, model, GetOnlyModelParams(DS)(MLE))
-    Res = map(i->sqrt(sum(abs2, view(ydiff, i:ydim(DS):length(ydiff))) / (Npoints(DS) - length(MLE))), 1:ydim(DS))
+ResidualStandardError(DM::AbstractDataModel, mle::AbstractVector{<:Number}=MLE(DM); dof::Int=DOF(DM), kwargs...) = ResidualStandardError(Data(DM), Predictor(DM), GetOnlyModelParams(DM)(mle); dof, kwargs...)
+function ResidualStandardError(DS::AbstractDataSet, model::ModelOrFunction, OnlyModelParsMLE::AbstractVector{<:Number}; dof::Int=length(OnlyModelParsMLE), verbose::Bool=true)
+    Npoints(DS) ≤ length(OnlyModelParsMLE) && ((verbose && @warn "Too few data points to compute RSE"); return nothing)
+    ydiff = ydata(DS) - EmbeddingMap(DS, model, OnlyModelParsMLE)
+    Res = map(i->sqrt(sum(abs2, view(ydiff, i:ydim(DS):length(ydiff))) / (Npoints(DS) - dof)), 1:ydim(DS))
     ydim(DS) == 1 ? Res[1] : Res
 end
 
