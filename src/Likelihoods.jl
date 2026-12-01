@@ -473,7 +473,7 @@ end
     FullLiftedLogLikelihoodAfterEmbedding(DM::AbstractDataModel) -> Function
 Computes the full likelihood ``\\hat{\\ell} : \\mathcal{X}^N \\times\\mathcal{M}^N \\longrightarrow \\mathbb{R}`` given `Xθ` from initial space INCLUDING PRIOR.
 """
-FullLiftedLogLikelihoodAfterEmbedding(DM::AbstractDataModel; kwargs...) = FullLiftedLogLikelihoodAfterEmbedding(Data(DM), Predictor(DM), LogPrior(DM), pdim(DM); kwargs...)
+FullLiftedLogLikelihoodAfterEmbedding(DM::AbstractNonConditionGrid; kwargs...) = FullLiftedLogLikelihoodAfterEmbedding(Data(DM), Predictor(DM), LogPrior(DM), pdim(DM); kwargs...)
 FullLiftedLogLikelihoodAfterEmbedding(DS::AbstractDataSet, model::ModelOrFunction, LogPriorFn::Nothing, pd::Int; kwargs...) = LiftedLogLikelihood(DS)∘LiftedEmbedding(DS, model, pd; kwargs...)
 function FullLiftedLogLikelihoodAfterEmbedding(DS::AbstractDataSet, model::ModelOrFunction, LogPriorFn::Function, pd::Int; Kwargs...)
     L = LiftedLogLikelihood(DS)∘LiftedEmbedding(DS, model, pd; Kwargs...)
@@ -502,6 +502,30 @@ function FullFisherMetric(DM::AbstractDataModel; kwargs...)
     # Fake in-place overload
     FullFisherInfoFn(F::AbstractMatrix, θ::AbstractVector; Kwargs...) = copyto!(F, FullFisherMetric(DM, θ; kwargs..., Kwargs...))
 end
+
+
+
+IsLifted(DM::AbstractDataModel) = !(SkipXs(DM) === identity)
+
+### If already lifted, should not lift again!
+## This accounts for lifting in the model map itself as well, so that further explicit accounting for SkipXs not necessary in VariancePropagation and so on
+function LiftDataModel(DM::AbstractNonConditionGrid; SkipXs::Function=(xlen=length(xdata(DM)); ViewElements(xlen+1:xlen+pdim(DM))), ADmode=Val(:ForwardDiff), pnames::AbstractVector{<:StringOrSymb}=_FullNames(DM), 
+                    LogLikelihoodFn::Function=FullLiftedLogLikelihoodAfterEmbedding(DM), ScoreFn::Function=MergedMethods(GetGrad(ADmode, LogLikelihoodFn), GetGrad!(ADmode, LogLikelihoodFn)), FisherInfoFn::Function=FullFisherMetric(DM), 
+                    MLE::AbstractVector{<:Number}=TotalLeastSquaresV(DM), LogLikeMLE::Real=LogLikelihoodFn(MLE), pDomain::Union{Nothing,HyperCube}=GetDomain(DM), 
+                    maxval::Real=1e3, xDomain::Union{Nothing,HyperCube}=(isnothing(pDomain) ? nothing : HyperCube(Fill(-maxval,length(xdata(DM))),Fill(maxval,length(xdata(DM))))), Domain::Union{Nothing,HyperCube}=(!isnothing(xDomain) && !isnothing(pDomain)) ? vcat(xDomain, pDomain) : FullDomain(xpdim(DM), maxval), 
+                    kwargs...)
+    @assert !IsLifted(DM)
+    NewDS = try 
+        remake(Data(DM); SkipXs)
+    catch E;
+        throw("Got error: $E. Dataset type likely does not allow for lifting.")
+    end
+    OldPred = Predictor(DM);    NewMap = (x,p::AbstractVector)->OldPred(x,SkipXs(p))
+    NewPred = OldPred isa ModelMap ? remake(OldPred; Map=NewMap, pnames, Domain, xyp=(xdim(DM), ydim(DM), length(pnames))) : NewMap
+    remake(DM; Data=NewDS, MLE, LogLikelihoodFn, ScoreFn, FisherInfoFn, LogLikeMLE, model=NewPred, dmodel=AutoDiffDmodel(NewDS, NewPred), kwargs...)
+end
+
+
 
 """
     GeneralizedDOF(DM::AbstractDataModel; meth=Newton(;linesearch=LineSearches.BackTracking()), MLE::AbstractVector{<:Number}=MLE(DM), kwargs...)
