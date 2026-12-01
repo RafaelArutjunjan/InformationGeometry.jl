@@ -140,7 +140,7 @@ end
 
 MLE(CG::ConditionGrid) = CG.MLE
 pdim(CG::ConditionGrid) = length(MLE(CG))
-DOF(CG::ConditionGrid, mle::AbstractVector=MLE(CG)) = length(mle) - sum(map(NumberOfErrorParameters, Conditions(CG), Trafos(CG)(mle)))
+DOF(CG::ConditionGrid, mle::AbstractVector=MLE(CG)) = length(SkipXs(CG)(mle)) - sum(map(NumberOfErrorParameters, Conditions(CG), Trafos(CG)(mle)))
 
 LogLikeMLE(CG::ConditionGrid) = CG.LogLikeMLE
 pnames(CG::ConditionGrid) = Pnames(CG) .|> string

@@ -94,7 +94,7 @@ SkipXs(DS::AbstractDataSet) = identity
 ## DataModel not defined yet
 GetOnlyModelParams(DS::AbstractNonConditionGrid) = GetOnlyModelParams(Data(DS))
 ## For ConditionGrid or fixed uncertainty dataset, MLE has no error params or xpars
-GetOnlyModelParams(DS::AbstractFixedUncertaintyDataSet) = identity
+GetOnlyModelParams(DS::AbstractFixedUncertaintyDataSet) = SkipXs(DS)
 function GetOnlyModelParams(DS::AbstractUnknownUncertaintyDataSet)
     Splitter = SplitErrorParams(DS);    Skipper = SkipXs(DS)
     mle::AbstractVector->Skipper(Splitter(mle)[1])
@@ -261,13 +261,13 @@ errormoddim(DS::AbstractFixedUncertaintyDataSet; kwargs...) = 0
 xpars(DS::AbstractDataSet) = 0
 
 # How many degrees of freedom does the model have?
-# Error parameters should not be counted
+# Error parameters and latent x parameters should not be counted
 """
     DOF(DM::AbstractDataModel)
-Parameter degrees of freedom of given model not counting error parameters.
+Parameter degrees of freedom of given model not counting error parameters or latent x parameters.
 """
 DOF(DM::AbstractDataModel, mle::AbstractVector=MLE(DM)) = DOF(Data(DM), mle)
-DOF(DS::AbstractDataSet, mle::AbstractVector) = (length(mle) - NumberOfErrorParameters(DS, mle))
+DOF(DS::AbstractDataSet, mle::AbstractVector) = length(GetOnlyModelParams(DS)(mle))
 
 
 name(DS::Union{AbstractDataSet, AbstractVector{<:Union{<:AbstractDataSet,<:AbstractDataModel}}}) = ""
