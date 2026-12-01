@@ -439,21 +439,21 @@ function _EvalWoundsLogLikelihood(woundYpred::AbstractVector{T}, woundInvσ::Abs
 end
 
 
-function _loglikelihood(DS::DataSetUncertain{BesselCorrection,Nothing}, model::ModelOrFunction, θ::AbstractVector{T}; kwargs...)::T where T<:Number where BesselCorrection
+function _loglikelihood(DS::DataSetUncertain{BesselCorrection,Nothing}, model::ModelOrFunction, θ::AbstractVector{T}; dof::Int=DOF(DS, θ), kwargs...)::T where T<:Number where BesselCorrection
     Splitter = SplitErrorParams(DS);    normalparams, errorparams = Splitter(θ);    yinverrmodraw = yinverrormodelraw(DS)
     woundYpred = Windup(EmbeddingMap(DS, model, normalparams; kwargs...), ydim(DS))
-    Bessel = BesselCorrection ? sqrt((length(ydata(DS))-DOF(DS, θ))/(length(ydata(DS)))) : one(T)
+    Bessel = BesselCorrection ? sqrt((length(ydata(DS))-dof)/(length(ydata(DS)))) : one(T)
     woundY = WoundY(DS);    woundX = WoundX(DS)
     woundInvσ = map((x,y)->Bessel .* yinverrmodraw(x,y,errorparams), woundX, woundYpred)
     _EvalWoundsLogLikelihood(woundYpred, woundInvσ, woundY)
 end
 
 ### Missing data
-function _loglikelihood(DS::DataSetUncertain{BesselCorrection,Keep}, model::ModelOrFunction, θ::AbstractVector{T}; kwargs...)::T where T<:Number where {BesselCorrection,Keep}
+function _loglikelihood(DS::DataSetUncertain{BesselCorrection,Keep}, model::ModelOrFunction, θ::AbstractVector{T}; dof::Int=DOF(DS, θ), kwargs...)::T where T<:Number where {BesselCorrection,Keep}
     Splitter = SplitErrorParams(DS);    normalparams, errorparams = Splitter(θ);    yinverrmodraw = yinverrormodelraw(DS) ### raw here
     yPredSparse = EmbeddingMap(Val(true), model, normalparams, DS.woundXpred; kwargs...)
     woundYpredSparse = Windup(yPredSparse, ydim(DS))
-    Bessel = BesselCorrection ? sqrt((length(ydata(DS))-DOF(DS, θ))/(length(ydata(DS)))) : one(T)
+    Bessel = BesselCorrection ? sqrt((length(ydata(DS))-dof)/(length(ydata(DS)))) : one(T)
     # Reallocation in BlockMatrix is limiting step for performance of matrix error models!
     # Could probably decrease by rewriting _Eval for Vector{Vector} and Vector{Matrix}
     InvσSparse = map((x,y)->Bessel .* yinverrmodraw(x,y,errorparams), DS.woundXpred, woundYpredSparse) |> BlockMatrix

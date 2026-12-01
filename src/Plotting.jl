@@ -366,7 +366,7 @@ end
 
 ResidualStandardError(DM::AbstractDataModel, mle::AbstractVector{<:Number}=MLE(DM); dof::Int=DOF(DM), kwargs...) = ResidualStandardError(Data(DM), Predictor(DM), GetOnlyModelParams(DM)(mle); dof, kwargs...)
 function ResidualStandardError(DS::AbstractDataSet, model::ModelOrFunction, OnlyModelParsMLE::AbstractVector{<:Number}; dof::Int=length(OnlyModelParsMLE), verbose::Bool=true)
-    Npoints(DS) ≤ length(OnlyModelParsMLE) && ((verbose && @warn "Too few data points to compute RSE"); return nothing)
+    Npoints(DS) ≤ dof && ((verbose && @warn "Too few data points to compute RSE"); return nothing)
     ydiff = ydata(DS) - EmbeddingMap(DS, model, OnlyModelParsMLE)
     Res = map(i->sqrt(sum(abs2, view(ydiff, i:ydim(DS):length(ydiff))) / (Npoints(DS) - dof)), 1:ydim(DS))
     ydim(DS) == 1 ? Res[1] : Res

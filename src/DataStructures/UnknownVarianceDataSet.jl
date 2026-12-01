@@ -295,7 +295,7 @@ end
 
 # Potential for optimization by specializing on Type of invcov
 function _FisherMetric(DS::UnknownVarianceDataSet{BesselCorrection}, model::ModelOrFunction, dmodel::ModelOrFunction, θ::AbstractVector{T}; 
-                        ADmode::Val=Val(:ForwardDiff), kwargs...) where T<:Number where BesselCorrection
+                         ADmode::Val=Val(:ForwardDiff), dof::Int=DOF(DS, θ), kwargs...) where T<:Number where BesselCorrection
     Splitter = SplitErrorParams(DS);    xinverrmod = xinverrormodel(DS);    yinverrmod = yinverrormodel(DS)
     xinverrmodraw = xinverrormodelraw(DS);    yinverrmodraw = yinverrormodelraw(DS)
     normalparams, xerrorparams, yerrorparams = Splitter(θ)  # normalparams also contains estimated x-values
@@ -303,7 +303,7 @@ function _FisherMetric(DS::UnknownVarianceDataSet{BesselCorrection}, model::Mode
     # LiftedEmb = LiftedEmbedding(DS, model, length(normalparams))
     XY = LiftedEmb(normalparams);   Xinds = 1:length(xdata(DS));    NonXinds = length(xdata(DS))+1:length(XY)
     woundXpred = Windup(view(XY, Xinds), xdim(DS));    woundYpred = Windup(view(XY, NonXinds), ydim(DS))
-    Bessel = BesselCorrection ? sqrt((length(xdata(DS))+length(ydata(DS))-DOF(DS, θ))/(length(xdata(DS))+length(ydata(DS)))) : one(T)
+    Bessel = BesselCorrection ? sqrt((length(xdata(DS))+length(ydata(DS))-dof)/(length(xdata(DS))+length(ydata(DS)))) : one(T)
     woundInvXσ = map((x,y)->Bessel .* xinverrmod(x,y,xerrorparams), woundXpred, woundYpred)
     woundInvYσ = map((x,y)->Bessel .* yinverrmod(x,y,yerrorparams), woundXpred, woundYpred)
 
