@@ -197,7 +197,7 @@ RecipesBase.@recipe function f(DM::AbstractDataModel, V::Val{:Individual}, mle::
     X = xpositions == xdata(DM) ? range(XCube(DM)[1]...; length=500) : xpositions
     # Evaluate all observables on the dense plotting grid, rather than applying
     # a CompositeDataSet's observation-only masking to that grid.
-    Ypred = UnpackWindup(EmbeddingMap(Val(true), Predictor(DM), GetOnlyModelParams(Data(DM))(mle), X), ydim(DM))
+    Ypred = UnpackWindup(EmbeddingMap(Val(true), Predictor(DM), GetOnlyModelParams(DM)(mle), X), ydim(DM))
     RSEs = ResidualStandardError(DM, mle; verbose)
     RSEs = !isnothing(RSEs) ? convert.(Float64, RSEs) : RSEs
     Labels = ["Fit"*(isnothing(RSEs) ? "" : " with RSE≈$(round(RSEs[i]; sigdigits=3))")  for i in 1:ydim(DM)]

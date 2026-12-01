@@ -330,13 +330,13 @@ RecipesBase.@recipe function f(CDS::CompositeDataSet, xpositions::AbstractVector
 end
 
 
-function ResidualStandardError(CDS::CompositeDataSet, model::ModelOrFunction, MLE::AbstractVector{<:Number}; verbose::Bool=true)
+function ResidualStandardError(CDS::CompositeDataSet, model::ModelOrFunction, MLE::AbstractVector{<:Number}; dof::Int=length(MLE), verbose::Bool=true)
     any(x->DataspaceDim(x) ≤ length(MLE), Data(CDS)) && ((verbose && @warn "Too few data points to compute RSE"); return nothing)
     ydiff = ydata(CDS) - EmbeddingMap(CDS, model, MLE);    Res = zeros(length(Data(CDS)));    startind = 1
     for i in eachindex(Res)
         ypred = view(ydiff, startind:startind+Npoints(Data(CDS)[i])*ydim(Data(CDS)[i])-1)
         startind += DataspaceDim(Data(CDS)[i])
-        Res[i] = sqrt(sum(abs2, ypred) / (DataspaceDim(Data(CDS)[i]) - length(MLE)))
+        Res[i] = sqrt(sum(abs2, ypred) / (DataspaceDim(Data(CDS)[i]) - dof))
     end
     @assert (startind - 1) == DataspaceDim(CDS)
     ydim(CDS) == 1 ? Res[1] : Res
