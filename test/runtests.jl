@@ -50,6 +50,10 @@ end
     include("testsets/optimization_functions.jl")
 end
 
+@safetestset "Refine Initial Condition" begin 
+    include("testsets/refine_initial_condition.jl")
+end
+
 @safetestset "MultistartFits" begin 
     include("testsets/multistartfits.jl")
 end
