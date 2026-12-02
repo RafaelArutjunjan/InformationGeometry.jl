@@ -537,9 +537,9 @@ end
 function EmbedDModelVia_inplace(dmodel!::Function, F::Function, Size::Tuple{Int,Int}, testp::AbstractVector{T}=rand(Size[2]), testout::AbstractVector=F(testp); ADmode::Union{Symbol,Val}=Val(:ForwardDiff), 
                         Jac!::Function=GetJac!(ADmode, F), levels::Int=2, Kwargs...) where T<:Number
     Jcache = DiffCache(Matrix{T}(undef, length(testout), length(testp)); levels)
-    Ycache = DiffCache(Matrix{T}(undef, length(testout), length(testout)); levels)
+    Ycache = DiffCache(Matrix{T}(undef, Size[1], length(testout)); levels)
     function EmbeddedJacobian!(y, x, θ::AbstractVector; kwargs...)
-        J = UnrollCache(Jcache,θ);  Y = Unroll(Ycache, x, θ)
+        J = UnrollCache(Jcache,θ);  Y = UnrollCache(Ycache, x, θ)
         Jac!(J,θ);      dmodel!(Y, x, F(θ); kwargs...)
         mul!(y, Y, J)
     end

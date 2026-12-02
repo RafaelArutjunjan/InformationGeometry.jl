@@ -101,6 +101,8 @@ function GetOnlyModelParams(DS::AbstractUnknownUncertaintyDataSet)
 end
 GetOnlyModelParams(CG::AbstractConditionGrid) = SkipXs(CG)
 
+IsCG(CG::AbstractNonConditionGrid) = false
+IsCG(CG::AbstractConditionGrid) = true
 
 
 # Generic Methods for AbstractDataModels      -----       May be superceded by more specialized functions!
