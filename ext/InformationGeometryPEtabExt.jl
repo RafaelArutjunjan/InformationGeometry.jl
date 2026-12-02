@@ -453,11 +453,11 @@ function GetModelFunction(petab_prob::PEtabODEProblem; cid::Symbol=Symbol(petab_
     UniqueObsids = ObsidsInCondDict[cid]
 
     GetPredictions(x::Number, θ::AbstractVector; kwargs...) = GetPredictions([x], θ; kwargs...)
-    GetPredictions(x::AbstractVector{<:Int}, θ::AbstractVector; kwargs...) = GetPredictions(float.(x), θ; kwargs...)
-    function GetPredictions(ts::AbstractVector{<:AbstractFloat}, θ::AbstractVector{T}; Error::Bool=Error)::Vector{T} where T<:Number
+    # GetPredictions(x::AbstractVector{<:Int}, θ::AbstractVector{<:Number}; kwargs...) = GetPredictions(float.(x), θ; kwargs...)
+    function GetPredictions(ts::AbstractVector{S}, θ::AbstractVector{T}; Error::Bool=Error) where {S<:Number, T<:Number}
         # odesols = PEtab.solve_all_conditions(collect(θ), petab_prob, petab_prob.probinfo.solver.solver)
         # sol = odesols[cid]
-        Res = Matrix{T}(undef, length(UniqueObsids), length(ts))
+        Res = Matrix{promote_type(S,T)}(undef, length(UniqueObsids), length(ts))
         Xnom = collect(petab_prob.xnominal)
         x = collect(θ)
 

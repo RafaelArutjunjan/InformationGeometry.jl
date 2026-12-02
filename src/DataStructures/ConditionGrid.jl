@@ -298,12 +298,11 @@ RecipesBase.@recipe function f(CG::AbstractConditionGrid, mle::AbstractVector{<:
             ind = findfirst(isequal(Name),ConditionNames)
             if !isnothing(Fisher)
                 Fisher --> if Trafos(CG)[ind] == identity
-                        Fisher
-                    else
-                        J = DerivableFunctionsBase._GetJac(ADmode)(Trafos(CG)[ind], mle)
-                        # pseudo-inverse here?
-                        try Inverter(J * InvFisher * transpose(J)) catch; nothing end
-                    end
+                    Fisher
+                else
+                    J = DerivableFunctionsBase._GetJac(ADmode)(Trafos(CG)[ind], mle)
+                    try Inverter(J * InvFisher * transpose(J)) catch; nothing end
+                end
             else
                 Fisher --> nothing
             end
@@ -329,15 +328,15 @@ function RecipesBase.plot(CG::AbstractConditionGrid, mle::AbstractVector{<:Numbe
     for Name in ConditionNames
         ind = findfirst(isequal(Name),ConditionNames)
         FisherSub = if !isnothing(Fisher)
-                if Trafos(CG)[ind] == identity
-                    Fisher
-                else
-                    J = DerivableFunctionsBase._GetJac(ADmode)(Trafos(CG)[ind], mle)
-                    try Inverter(J * InvFisher * transpose(J)) catch; nothing end
-                end
+            if Trafos(CG)[ind] == identity
+                Fisher
             else
-                nothing
+                J = DerivableFunctionsBase._GetJac(ADmode)(Trafos(CG)[ind], mle)
+                try Inverter(J * InvFisher * transpose(J)) catch; nothing end
             end
+        else
+            nothing
+        end
         push!(Plts, RecipesBase.plot(Conditions(CG)[ind], Trafos(CG)[ind](mle); Confnum, dof, Fisher=FisherSub, plot_title="", kwargs...))
     end
     RecipesBase.plot(Plts...; plot_title=string(name(CG)), layout=length(ConditionNames), size=PlotSizer(length(ConditionNames)))
