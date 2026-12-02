@@ -186,8 +186,17 @@ end
 # GetNllhHesses(M::PEtabODEProblem, args...; kwargs...) = GetNllhHesses(M.probinfo, M.model_info, PEtab._get_prior(M.model_info)[3], args...; kwargs...)
 
 
-import InformationGeometry: DataModel, DataSet, CompositeDataSet, ModelMap, ConditionGrid, Negate, Negate!!, NegateBoth, ydim, MergeOneArgMethods
+import InformationGeometry: DataModel, DataSet, CompositeDataSet, ModelMap, ConditionGrid, Negate, Negate!!, NegateBoth, ydim, MergedMethods
 import InformationGeometry: Identity2Splitter
+
+# PEtab callbacks capture model-specific solver and generated-function types.
+# Wrap with this struct to avoid specialization of constructors to speed up the conversion process to ConditionGrid / DataModel 
+struct Despecialize <: Function
+    f::Function
+end
+(f::Despecialize)(args...; kwargs...) = f.f(args...; kwargs...)
+InformationGeometry.Negate(f::Despecialize) = Despecialize(Negate(f.f))
+InformationGeometry.NegateBoth(f::Despecialize) = Despecialize(NegateBoth(f.f))
 
 # Get fixed uncertainties based on error parameter values from P
 function GetFixedDataUncertainty(P::PEtabModel, observablesDF::AbstractDataFrame=CreateSymbolDFobservables(P), ObsNames::AbstractVector{<:Symbol}=Symbol.(observablesDF[!,:observableId]); Mle::AbstractVector=Float64[],
@@ -355,8 +364,8 @@ function InformationGeometry.ConditionGrid(P::PEtabODEProblem, Mle::AbstractVect
     
     @assert Mle ∈ NewModel.Domain
 
-    LogLikelihoodFn = Negate(P.nllh)
-    ScoreFn = MergeOneArgMethods(Negate(P.grad), Negate!!(P.grad!));    CostHessianFn = MergeOneArgMethods(P.hess, P.hess!);    FisherInfoFn = MergeOneArgMethods(P.FIM, P.FIM!)
+    LogLikelihoodFn = Despecialize(Negate(P.nllh));     ScoreFn = Despecialize(MergedMethods(Negate(P.grad), Negate!!(P.grad!)))
+    CostHessianFn = Despecialize(MergedMethods(P.hess, P.hess!));    FisherInfoFn = Despecialize(MergedMethods(P.FIM, P.FIM!))
     # Check if there is a prior or nothing
     LogPriorFn = P.prior
     if length(UniqueConds) == 1
@@ -366,10 +375,10 @@ function InformationGeometry.ConditionGrid(P::PEtabODEProblem, Mle::AbstractVect
         # NewModels = [remake(NewModel; Map=GetModelFunction(P; cid=C), xyp=(1, ydim(DSs[i]), length(Mle))) for (i,C) in enumerate(UniqueConds)]
         # Give Prior to ConditionGrid, not individual DMs
         DMs = [DataModel(DSs[i], remake(NewModel; Map=GetModelFunction(P; cid=C, ObsidsInCondDict), xyp=(1, ydim(DSs[i]), length(Mle))), convert(Vector,Mle), nothing; 
-                            ADmode, LogLikelihoodFn=Negate(GetNllh(P; cids=[C])),
-                            ScoreFn=((Sc!,Sc)=GetNllhGrads(P; cids=[C]);  MergeOneArgMethods(Negate(Sc), Negate!!(Sc!))),
-                            FisherInfoFn=((Fi!,Fi)=GetNllhHesses(P; cids=[C], FIM=true);   MergeOneArgMethods(Fi, Fi!)),
-                            CostHessianFn=((Fi!,Fi)=GetNllhHesses(P; cids=[C], FIM=false);   MergeOneArgMethods(Fi, Fi!)),
+                            ADmode, LogLikelihoodFn=Despecialize(Negate(GetNllh(P; cids=[C]))),
+                            ScoreFn=((Sc!,Sc)=GetNllhGrads(P; cids=[C]);  Despecialize(MergedMethods(Negate(Sc), Negate!!(Sc!)))),
+                            FisherInfoFn=((Fi!,Fi)=GetNllhHesses(P; cids=[C], FIM=true);   Despecialize(MergedMethods(Fi, Fi!))),
+                            CostHessianFn=((Fi!,Fi)=GetNllhHesses(P; cids=[C], FIM=false);   Despecialize(MergedMethods(Fi, Fi!))),
                             name=C, SkipTests=true, SkipOptim=true, verbose) for (i,C) in enumerate(UniqueConds)]
         InformationGeometry.ConditionGrid(DMs, [identity for i in eachindex(UniqueConds)], LogPriorFn, convert(Vector,Mle); 
                     ADmode, Domain=HyperCube(P), pnames=PNames, name=Symbol(P.model_info.model.name), LogLikelihoodFn, ScoreFn, FisherInfoFn, CostHessianFn, SkipOptim, verbose, kwargs...) |> x->PEtabConditionGrid(x,P)
