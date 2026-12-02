@@ -571,7 +571,7 @@ function EmbedScore(ScoreFn::Function, Emb::Function, TestPars::AbstractVector{T
     Scache = DiffCache(similar(testout); levels);    Jcache = DiffCache(Matrix{T}(undef, length(testout), length(TestPars)); levels)
     EmbeddedScoreFn(θ::AbstractVector) = (J=UnrollCache(Jcache,θ);     Jac!(J,θ);     J' * ScoreFn(Emb(θ)))
     EmbeddedScoreFn!(G, θ::AbstractVector) = (J=UnrollCache(Jcache,θ);     Jac!(J,θ);     S=UnrollCache(Scache,θ);     ScoreFn(S,Emb(θ));    mul!(G, J', S))
-    MergeOneArgMethods(EmbeddedScoreFn, EmbeddedScoreFn!)
+    MergedMethods(EmbeddedScoreFn, EmbeddedScoreFn!)
 end
 ### Embedded Fisher metric only needs Jacobian of embedding in pullback, no second derivative terms necessary
 ### Moreover, generating ForwardDiff CostHessian of log-likelihood can take very long to compile -> neglecting second derivative term from embedding can even be worth it for Hessian, despite no longer exact
@@ -582,7 +582,7 @@ function EmbedFisher(FisherInfoFn::Function, Emb::Function, TestPars::AbstractVe
     # EmbeddedFisherInfoFn!(Fres, θ::AbstractVector) = (J=UnrollCache(Jcache,θ);     Jac!(J,θ);     F=UnrollCache(Fcache,θ);     FisherInfoFn(F, Emb(θ));   @tullio F[a,b] = J[s,a] * F[s,t] * J[t,b])
     EmbeddedFisherInfoFn(θ::AbstractVector) = (J=UnrollCache(Jcache,θ);     Jac!(J,θ);     F=FisherInfoFn(Emb(θ));   J' * F * J)
     EmbeddedFisherInfoFn!(Fres, θ::AbstractVector) = (J=UnrollCache(Jcache,θ);     Jac!(J,θ);     F=UnrollCache(Fcache,θ);     FisherInfoFn(F, Emb(θ));   Fres .= J' * F * J)
-    MergeOneArgMethods(EmbeddedFisherInfoFn, EmbeddedFisherInfoFn!)
+    MergedMethods(EmbeddedFisherInfoFn, EmbeddedFisherInfoFn!)
 end
 
 

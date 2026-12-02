@@ -199,9 +199,9 @@ CostHessian(DM::AbstractDataModel, θ::AbstractVector{<:Number}; kwargs...) = Co
 ## E.g. when cost not AutoDiffble but Score manually provided
 ## For FiniteDifferences and similar, much faster than using GetHess on original scalar function
 AutoMetricFromScore(DM::AbstractDataModel, S::Function=Score(DM), args...; kwargs...) = AutoMetricFromScore(S, args...; kwargs...)
-AutoMetricFromScore(S::Function, args...; ADmode::Val=Val(:ForwardDiff), kwargs...) = MergeOneArgMethods(GetJac(ADmode, Negate(S), args...; kwargs...), GetJac!(ADmode, Negate!!(S), args...; kwargs...))
+AutoMetricFromScore(S::Function, args...; ADmode::Val=Val(:ForwardDiff), kwargs...) = MergedMethods(GetJac(ADmode, Negate(S), args...; kwargs...), GetJac!(ADmode, Negate!!(S), args...; kwargs...))
 # No negation
-AutoMetricFromNegScore(N::Function, args...; ADmode::Val=Val(:ForwardDiff), kwargs...) = MergeOneArgMethods(GetJac(ADmode, N, args...; kwargs...), GetJac!(ADmode, N, args...; kwargs...))
+AutoMetricFromNegScore(N::Function, args...; ADmode::Val=Val(:ForwardDiff), kwargs...) = MergedMethods(GetJac(ADmode, N, args...; kwargs...), GetJac!(ADmode, N, args...; kwargs...))
 
 
 # FisherMetric(DM::AbstractDataModel; kwargs...) = θ::AbstractVector{<:Number} -> FisherMetric(DM)(θ; kwargs...)

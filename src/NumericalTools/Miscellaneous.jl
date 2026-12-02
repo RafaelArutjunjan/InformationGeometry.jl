@@ -55,7 +55,7 @@ negate!(x::Union{T, AbstractArray{T}}) where T<:Number = (x .*= -one(T))
 negate(x::Union{T, AbstractArray{T}}) where T<:Number = -x
 Negate(F::Function) = negate∘F
 Negate!!(F!::Function) = (x, args...; kwargs...) -> (F!(x, args...; kwargs...);     negate!(x))
-NegateBoth(F::Function) = MergeOneArgMethods(Negate(F), Negate!!(F))
+NegateBoth(F::Function) = MergedMethods(Negate(F), Negate!!(F))
 
 
 for (operator, Func, NameString) in [
@@ -775,37 +775,28 @@ end
 
 
 
-function MergeOneArgMethods(::Nothing, Inplace!::Function, args...; OutIn::Tuple=DerivableFunctionsBase._GetArgLengthInPlace(Inplace!), J=nothing, kwargs...)
-    FakeOutOfPlace(x::AbstractVector{T}) where T<:Number = (X = !isnothing(J) ? J : (rand(T, OutIn[1]...));   Inplace!(X,x);   X)
-    MergeOneArgMethods(FakeOutOfPlace, Inplace!, args...; kwargs...)
-end
-function MergeOneArgMethods(OutOfPlace::Function, ::Nothing, args...; kwargs...)
-    FakeInplace!(J::AbstractArray, x::AbstractVector) = copyto!(J, OutOfPlace(x))
-    MergeOneArgMethods(OutOfPlace, FakeInplace!, args...; kwargs...)
-end
 """
-    MergeOneArgMethods(OutOfPlace::Union{Nothing,Function}, Inplace!::Union{Nothing,Function}; J=nothing)
+    MergedMethods(OutOfPlace::Union{Nothing,Function}, Inplace!::Union{Nothing,Function}; J=nothing)
 Merges the `OutOfPlace` and `Inplace!` methods under a single `Function` so that `OutOfPlace(x)` is called whenever only a single arg is given and `Inplace!(J,x)`
 is used whenever the function is called with two arguments.
 If `nothing` is given for either function, an appropriate method is generated.
 """
-MergeOneArgMethods(OutOfPlace::Function, Inplace!::Function) = MergedMethods(OutOfPlace, Inplace!)
-# function MergeOneArgMethods(OutOfPlace::Function, Inplace!::Function)
-#     OverloadedMethod(x::AbstractVector; kwargs...) = OutOfPlace(x; kwargs...)
-#     OverloadedMethod(J::AbstractArray, x::AbstractVector; kwargs...) = Inplace!(J, x; kwargs...)
-#     # Allow for splitting tuples generated in composition with ∘
-#     OverloadedMethod(Tup::Tuple{<:AbstractArray, <:AbstractArray}; kwargs...) = OverloadedMethod(Tup[1], Tup[2]; kwargs...)
-# end
 struct MergedMethods{F1<:Function, F2<:Function} <: Function
     OutOfPlace::F1
     Inplace!::F2
+    function MergedMethods(::Nothing, Inplace!::Function, args...; OutIn::Tuple=DerivableFunctionsBase._GetArgLengthInPlace(Inplace!), J=nothing, kwargs...)
+        FakeOutOfPlace(x::AbstractVector{T}) where T<:Number = (X = !isnothing(J) ? J : (rand(T, OutIn[1]...));   Inplace!(X,x);   X)
+        MergedMethods(FakeOutOfPlace, Inplace!, args...; kwargs...)
+    end
+    function MergedMethods(OutOfPlace::Function, ::Nothing, args...; kwargs...)
+        FakeInplace!(J::AbstractArray, x::AbstractVector) = copyto!(J, OutOfPlace(x))
+        MergedMethods(OutOfPlace, FakeInplace!, args...; kwargs...)
+    end
+    MergedMethods(OutOfPlace::F1, Inplace!::F2) where {F1<:Function, F2<:Function} = new{F1,F2}(OutOfPlace, Inplace!)
 end
-# (M::MergedMethods)(x::AbstractVector) = M.OutOfPlace(x)
 (M::MergedMethods)(x::AbstractVector; kwargs...) = M.OutOfPlace(x; kwargs...)
-# (M::MergedMethods)(J::AbstractArray, x::AbstractVector) = M.Inplace!(J, x)
 (M::MergedMethods)(J::AbstractArray, x::AbstractVector; kwargs...) = M.Inplace!(J, x; kwargs...)
 # Allow for splitting tuples generated in composition with ∘
-# (M::MergedMethods)(Tup::Tuple{<:AbstractArray, <:AbstractArray}) = M(Tup[1], Tup[2])
 (M::MergedMethods)(Tup::Tuple{<:AbstractArray, <:AbstractArray}; kwargs...) = M(Tup[1], Tup[2]; kwargs...)
 
 Base.ComposedFunction(M::MergedMethods, inner::Function) = MergedMethods(M.OutOfPlace∘inner, (J::AbstractArray, x::AbstractVector; kwargs...) -> M.Inplace!(J, inner(x); kwargs...))
@@ -813,6 +804,8 @@ Base.ComposedFunction(outer::Function, M::MergedMethods) = MergedMethods(outer�
 
 Negate(M::MergedMethods) = NegateBoth(M)
 NegateBoth(M::MergedMethods) = MergedMethods(Negate(M.OutOfPlace), Negate!!(M.Inplace!))
+
+@deprecate MergeOneArgMethods MergedMethods
 
 
 ## Convert from ADmode keyword syntax using Vals to corresponding ADtype

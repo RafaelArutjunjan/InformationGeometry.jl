@@ -118,7 +118,7 @@ struct DataModel{DS<:AbstractDataSet,PVec<:AbstractVector,M<:ModelOrFunction,dM<
                                     LogLikelihoodFn::Function=GetLogLikelihoodFn(DS,model,LogPriorFn; ADmode),
                                     ScoreFn::Function=GetScoreFn(DS,model,dmodel,LogPriorFn,LogLikelihoodFn; SafeScore, ADmode=EnsureNoSymbolic(ADmode)), 
                                     FisherInfoFn::Function=GetFisherInfoFn(DS,model,dmodel,LogPriorFn,LogLikelihoodFn; ADmode=EnsureNoSymbolic(ADmode)),
-                                    CostHessianFn::Function=MergeOneArgMethods(GetHess(EnsureNoSymbolic(ADmode), Negate(LogLikelihoodFn)), GetHess!(EnsureNoSymbolic(ADmode), Negate(LogLikelihoodFn))),
+                                    CostHessianFn::Function=MergedMethods(GetHess(EnsureNoSymbolic(ADmode), Negate(LogLikelihoodFn)), GetHess!(EnsureNoSymbolic(ADmode), Negate(LogLikelihoodFn))),
                                     SkipTests::Bool=SkipOptimAndTests, SkipOptim::Bool=false, name::StringOrSymb=name(model), ModifyModelMap::Bool=true, verbose::Bool=true)
         MLE isa ComponentVector && !(model isa ModelMap) && (model = ModelMap(model, MLE))
         # length(MLE) < 20 && (MLE = SVector{length(MLE)}(MLE))

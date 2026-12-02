@@ -88,8 +88,8 @@ struct ConditionGrid <: AbstractConditionGrid
         Trafos::ParamTrafo=(trafo isa ParamTrafo ? trafo : ParamTrafo(trafo, Symbol.(InformationGeometry.name.(DMs)), mle)),
         # LogLikelihoodFn::Function=θ::AbstractVector->mapreduce(loglikelihood, +, DMs, Trafos(θ)) + EvalLogPrior(LogPriorFn, θ),
         LogLikelihoodFn::Function=(Ls = map(loglikelihood, DMs);    θ::AbstractVector->sum(L(Trafos[i](θ)) for (i,L) in enumerate(Ls)) + EvalLogPrior(LogPriorFn, θ)),
-        ScoreFn::Function=MergeOneArgMethods(GetGrad(ADmode,LogLikelihoodFn), GetGrad!(ADmode,LogLikelihoodFn)), # θ::AbstractVector->mapreduce(Score, +, DMs, [T(θ) for T in Trafos]) + EvalLogPriorGrad(LogPriorFn, θ),
-        CostHessianFn::Function=MergeOneArgMethods(GetHess(ADmode, Negate(LogLikelihoodFn)),GetHess!(ADmode, Negate(LogLikelihoodFn))),
+        ScoreFn::Function=MergedMethods(GetGrad(ADmode,LogLikelihoodFn), GetGrad!(ADmode,LogLikelihoodFn)), # θ::AbstractVector->mapreduce(Score, +, DMs, [T(θ) for T in Trafos]) + EvalLogPriorGrad(LogPriorFn, θ),
+        CostHessianFn::Function=MergedMethods(GetHess(ADmode, Negate(LogLikelihoodFn)),GetHess!(ADmode, Negate(LogLikelihoodFn))),
         FisherInfoFn::Function=GetFisherInfoFn(DMs, Trafos, LogPriorFn; ADmode),
         LogLikeMLE::Union{Nothing,Number}=nothing, SkipOptim::Bool=false, SkipTests::Bool=false, verbose::Bool=true, kwargs...)
         # Check pnames correct?
