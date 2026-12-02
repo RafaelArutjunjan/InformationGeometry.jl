@@ -1914,7 +1914,8 @@ function GetValidationProfilePoint(DM::AbstractDataModel, yComp::Int, t::Union{A
                 dof::Int=DOF(DM), Fisher::AbstractMatrix=FisherMetric(DM, MLE), IC::Real=icdfThreshold(dof,Confnum), ScaledInverseFisher::AbstractMatrix=IC * Symmetric(pinv(Fisher)), 
                 VarianceProp::Function=VariancePropagation(DM, MLE, ScaledInverseFisher; Confnum, dof), LinPredictionUncert::Real=(C=VarianceProp(t);   ydim>1 ? C[yComp, yComp] : C[1]),
                 DivideBy::Real=6, σv::Real=min(LinPredictionUncert/DivideBy,30.0), ValidationSafetyFactor::Real=2, ProfileGetter::Function=InformationGeometry.GetProfile, kwargs...) # Make Confnumsafety ratio σv/(obs + σv) to decrease computations when prediction profiles are desired?
-    @assert IC > 0 && dof > 0;    FicticiousPoint = Normal(0, σv)
+    @assert IC > 0 && dof > 0;    @assert 1 ≤ yComp ≤ ydim "Specified y-component is yComp=$yComp but need 1 ≤ yComp ≤ ydim=$ydim."
+    FicticiousPoint = Normal(0, σv)
     FictDataPointPrior(θnew::AbstractVector) = (θ=view(θnew, 1:lastindex(θnew)-1);   logpdf(FicticiousPoint, θnew[end] - Model(t, ModelParExtractor(θ))[yComp] + yoffset))
     FictDataPointPrior(θnew::ComponentVector) = logpdf(FicticiousPoint, θnew.new[1] - Model(t, ModelParExtractor(θnew.original))[yComp] + yoffset)
     VPL(θnew::AbstractVector) = LogLikelihoodFn(view(θnew, 1:lastindex(θnew)-1)) + FictDataPointPrior(θnew)
@@ -2001,6 +2002,10 @@ The prediction profiles are computed by means of intermediately generated valida
 Most other kwargs are passed on to the `ParameterProfiles` function and thereby also to the optimizers, see e.g. [`ParameterProfiles`](@ref), [`InformationGeometry.minimize`](@ref).
 """
 PredictionProfiles(args...; DivideBy::Real=10, kwargs...) = ValidationProfiles(args...; DivideBy, kwargs...) |> ConvertValidationToPredictionProfiles
+
+
+IntegrationValidationProfiles(args...; ProfileGetter::Function=InformationGeometry.GetIntegrationProfile, kwargs...) = ValidationProfiles(args...; ProfileGetter, kwargs...)
+IntegrationPredictionProfiles(args...; ProfileGetter::Function=InformationGeometry.GetIntegrationProfile, kwargs...) = PredictionProfiles(args...; ProfileGetter, kwargs...)
 
 
 function GetProfileTimes(P::Union{ParameterProfiles,ConfidenceIntervals})

@@ -271,8 +271,9 @@ end
 function GetConditionData(P::PEtabODEProblem, M::PEtabModel=P.model_info.model, sdf::AbstractDataFrame=CreateSymbolDFmeasurements(M), CondName::Symbol=sdf[!,:simulationConditionId][1]; Time=:time, ObsID=:observableId, CondID=:simulationConditionId, NoiseParam=:noiseParameters, 
                         ObsidsInCondDict::Dict{Symbol,<:AbstractVector{Symbol}}=GetObservablesInConditionDict(M; ObsID, CondID),
                         FixedError::Bool=true, verbose::Bool=false, debug::Bool=false, Mle=MLE(P), BesselCorrection::Bool=false)
-    cdf = sdf[sdf[!, CondID] .=== CondName, :]
+    @nospecialize P # Avoid specialization on solver types
     debug && @info "Starting Condition $CondName."
+    # cdf = sdf[sdf[!, CondID] .=== CondName, :]
     # df = Long2WidePEtabMeasurementsWithErrors(cdf; UniqueObsids=GetObservablesInCondition(M, CondName; ObsID, CondID))
     df = Long2WidePEtabMeasurementsWithErrors(sdf, CondName; UniqueObsids=ObsidsInCondDict[CondName], Time, CondID, ObservableDf=CreateSymbolDFobservables(M))
     Xdf = MissingToNan.(df[!,[Time]]);    YdfE = broadcast(x->ismissing(x) ? NaN : x, df[!,Not(Time)])

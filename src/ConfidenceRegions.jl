@@ -1514,18 +1514,22 @@ end
 @recipe function f(CI::ConfidenceIntervals)
     @assert CI.Meta === :PredictionProfiles || CI.Meta === :ValidationProfiles
     Ts = GetProfileTimes(CI);    B = HyperCube(CI)
-    color = get(plotattributes, :seriescolor, 1)
+    subplot = get(plotattributes, :subplot, nothing)
+    ObsInd = get(plotattributes, :ObsInd, 1)
+    color = get(plotattributes, :seriescolor, ObsInd)
     Summary = string(string(round(CI.Confnum; sigdigits=3)), "σ ", (CI.Meta === :PredictionProfiles ? "Prediction " : "Validation "), "CIs with dof=", string(DOF(CI)))
     label = get(plotattributes, :label, Summary)
     linestyle --> get(plotattributes, :linestyle, :dash)
     @series begin
         c := color
         label := label
+        !isnothing(subplot) && subplot := subplot
         Ts, B.L
     end
     @series begin
         c := color
         label := nothing
+        !isnothing(subplot) && subplot := subplot
         Ts, B.U
     end
 end

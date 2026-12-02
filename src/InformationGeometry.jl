@@ -281,6 +281,7 @@ export IntegrationParameterProfiles
 export PlotProfilePaths, PlotProfilePaths!, PlotProfilePathDiffs, PlotProfilePathDiffs!
 export PlotProfileTrajectories, PlotProfileTrajectories!, PlotProfilePathNormDiffs, PlotProfilePathNormDiffs!
 export ValidationProfiles, PredictionProfiles, ConvertValidationToPredictionProfiles
+export IntegrationValidationProfiles, IntegrationPredictionProfiles
 export FullValidationProfiles, FullPredictionProfiles
 export ConfidenceIntervals, SubConfidenceIntervals
 export Profiles2D, Profiles2DLowerTriangular, FullProfiles2D, FullProfiles2DLowerTriangular
