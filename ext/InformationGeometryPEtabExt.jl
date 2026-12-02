@@ -201,6 +201,7 @@ InformationGeometry.NegateBoth(f::Despecialize) = Despecialize(NegateBoth(f.f))
 # Get fixed uncertainties based on error parameter values from P
 function GetFixedDataUncertainty(P::PEtabModel, observablesDF::AbstractDataFrame=CreateSymbolDFobservables(P), ObsNames::AbstractVector{<:Symbol}=Symbol.(observablesDF[!,:observableId]); Mle::AbstractVector=Float64[],
                         FixedError::Bool=true, ObsID=:observableId, CondID=:simulationConditionId, Formula=:noiseFormula, ObsTrafo=:observableTransformation, NoiseDist=:noiseDistribution, Pscale=:parameterScale, ParamID=:parameterId, debug::Bool=false, kwargs...)
+    @nospecialize P
     function FindLineInParamTable(Symb::Symbol)
         S = deepcopy(Symb)
         i = findfirst(isequal(S), Symbol.(P.petab_tables[:parameters][!,ParamID]))
@@ -330,6 +331,7 @@ CreateSymbolDFobservables(M::PEtabModel; ObsID=:observableId, NoiseDist=:noiseDi
 # Get vector of all condition datasets
 function GetDataSets(P::PEtabODEProblem, M::PEtabModel=P.model_info.model; ObsID=:observableId, CondID=:simulationConditionId, ObsidsInCondDict::Dict{Symbol,<:AbstractVector{Symbol}}=GetObservablesInConditionDict(M; ObsID, CondID), UniqueConds=collect(keys(ObsidsInCondDict)), 
                     FixedError::Bool=true, Mle=MLE(P), verbose::Bool=false, BesselCorrection::Bool=false)
+    @nospecialize P
     sdf = CreateSymbolDFmeasurements(M; ObsID, CondID)
     [GetConditionData(P, M, sdf, C; ObsID, CondID, ObsidsInCondDict, FixedError, Mle, verbose, BesselCorrection) for C in UniqueConds]
 end
@@ -354,6 +356,7 @@ InformationGeometry.DataSet(M::PEtabModel, C::Symbol=Symbol(M.petab_tables[:cond
 InformationGeometry.ConditionGrid(P::PEtabModel; kwargs...) = InformationGeometry.ConditionGrid(PEtabODEProblem(P); kwargs...)
 function InformationGeometry.ConditionGrid(P::PEtabODEProblem, Mle::AbstractVector=MLE(P); ObsID=:observableId, CondID=:simulationConditionId, ADmode::Val=Val(:FiniteDifferences), SkipOptim::Bool=true, FixedError::Bool=true, verbose::Bool=false, SortConditions::Bool=false, 
                     pnames::AbstractVector{<:InformationGeometry.StringOrSymb}=InformationGeometry.GetNamesSymb(P.xnominal_transformed), BesselCorrection::Bool=false, kwargs...)
+    @nospecialize P
     SkipOptim && @info "Not optimizing given PEtabODEProblem automatically. To optimize, use SkipOptim=false in the ConditionGrid constructor."
     ObsidsInCondDict = GetObservablesInConditionDict(P.model_info.model; ObsID, CondID)
     UniqueConds = GetUniqueConditions(P; CondID) # keep original order

@@ -266,11 +266,12 @@ function ParamTrafoString(CG::Union{AbstractConditionGrid,ParamTrafo}, args...; 
 end
 
 
-function FisherMetricCondition(CG::AbstractConditionGrid, i::Int, mle::AbstractVector=MLE(CG), Fisher::AbstractMatrix=FisherMetric(CG,mle); ADmode::Val=Val(:ForwardDiff), Inverter::Function=inv, 
-            InvFisher::AbstractMatrix=((NotPosDef(Fisher) && @warn "Given Fisher information not positive definite, using pseudo-inverse for plot."); pinv(Fisher)), kwargs...)
+function InvFisherMetricCondition(CG::AbstractConditionGrid, i::Int, mle::AbstractVector=MLE(CG), Fisher::AbstractMatrix=FisherMetric(CG,mle); ADmode::Val=Val(:ForwardDiff), 
+                InvFisher::AbstractMatrix=((NotPosDef(Fisher) && @warn "Given Fisher information not positive definite, using pseudo-inverse for plot."); pinv(Fisher)))
     J = DerivableFunctionsBase._GetJac(ADmode)(Trafos(CG)[i], mle)
-    Inverter(J * InvFisher * transpose(J))
+    J * InvFisher * transpose(J)
 end
+FisherMetricCondition(CG::AbstractConditionGrid, i::Int, args...; Inverter::Function=inv, kwargs...) = Inverter(InvFisherMetricCondition(CG, i, args...; kwargs...))
 
 
 # Plotrecipe: plot all dms individually
