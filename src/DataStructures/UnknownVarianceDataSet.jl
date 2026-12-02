@@ -252,6 +252,15 @@ function yInvCov(DS::UnknownVarianceDataSet, c::AbstractVector{<:Number}=DS.test
 end
 
 
+## Used by ysigmaProper and yInvCovProper, constructing the uncertainty around the given model predictions instead of the data
+function _ysigma_internal(DS::UnknownVarianceDataSet, C::AbstractVector{<:Number}, woundX::AbstractVector=WoundX(DS), woundY::AbstractVector=WoundY(DS), errmod::Function=yinverrormodel(DS))
+    map((x,y)->inv(errmod(x,y,C)), woundX, woundY) |> _TryVectorizeNoSqrt
+end
+function _yInvCov_internal(DS::UnknownVarianceDataSet, C::AbstractVector{<:Number}, woundX::AbstractVector=WoundX(DS), woundY::AbstractVector=WoundY(DS), errmod::Function=yinverrormodel(DS))
+    _MaskedUVD(_InvCov(errmod, C, woundX, woundY), DS.datakeep)
+end
+
+
 SkipXs(DS::UnknownVarianceDataSet) = DS.SkipXs
 
 xpars(DS::UnknownVarianceDataSet) = length(xdata(DS))
