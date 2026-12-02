@@ -476,36 +476,39 @@ CencovTensor(DM::AbstractDataModel; kwargs...) = X::AbstractVector -> CencovTens
 """
     CencovTensor(DM::AbstractDataModel, mle::AbstractVector; ADmode::Val=Val(:ForwardDiff), kwargs...)
 Computes the (0,3) Amari-Čencov tensor ``C_{ijk}(\\theta) = \\mathrm{E}(\\pdv{\\ell}{\\theta^i} \\pdv{\\ell}{\\theta^j} \\pdv{\\ell}{\\theta^k})`` for data with Gaussian noise of known or unknown variance.
+Writing ``J_i = \\partial_i\\mu``, ``\\Lambda = \\Sigma^{-1}``, and ``A_i = \\partial_i\\Lambda``, its components are
+```math
+C_{ijk} = -J_i^\\top A_k J_j - J_i^\\top A_j J_k - J_j^\\top A_i J_k - \\operatorname{tr}(\\Sigma A_i \\Sigma A_j \\Sigma A_k).
+```
+Only first derivatives enter and the tensor vanishes identically for fixed covariance, including for nonlinear models.
+Estimated uncertainties are supported for `DataSetUncertain`; models with simultaneously estimated x-uncertainties are not (currently) supported.
 """
-function CencovTensor(DM::AbstractDataModel, mle::AbstractVector; ADmode::Val=Val(:ForwardDiff), EmbeddingFn::Function=p -> EmbeddingMap(DM,p), Σ⁻¹::AbstractMatrix{<:Number}=yInvCovProper(DM, mle), 
-                        ∂Σ⁻¹::Union{Nothing,AbstractArray{<:Number,3}}=HasEstimatedUncertainties(DM) ? GetMatrixJac(ADmode,p->yInvCovProper(DM,p))(mle) : nothing, kwargs...)
-    J = GetJac(ADmode, EmbeddingFn)(mle);    H = GetDoubleJac(ADmode, EmbeddingFn)(mle)
-    _CencovTensor(J, H, Σ⁻¹, ∂Σ⁻¹)
+function CencovTensor(DM::AbstractDataModel, mle::AbstractVector{T}; ADmode::Val=Val(:ForwardDiff), EmbeddingFn::Function=p -> EmbeddingMap(DM,p),
+                        yInvCovGenerator::Function=p->yInvCovProper(DM,p), Σ⁻¹::AbstractMatrix{<:Number}=yInvCovGenerator(mle), Inverter::Function=inv,
+                        ∂Σ⁻¹::Union{Nothing,AbstractArray{<:Number,3}}=HasEstimatedUncertainties(DM) ? GetMatrixJac(ADmode, yInvCovGenerator, length(mle), size(Σ⁻¹))(mle) : nothing, kwargs...) where T <: Number
+    HasEstimatedUncertainties(DM) && HasXerror(DM) && throw(ArgumentError("CencovTensor: models with estimated x-uncertainties are not supported yet."))
+    isnothing(∂Σ⁻¹) && return Zeros(T, length(mle), length(mle), length(mle))
+    J = GetJac(ADmode, EmbeddingFn)(mle)
+    _CencovTensor(J, Σ⁻¹, ∂Σ⁻¹; Inverter)
 end
-# No prescaled Jacobian, apparently slightly slower
-function _CencovTensor2(J::AbstractMatrix, H::AbstractArray{<:Number,3}, Σ⁻¹::AbstractMatrix, N::Nothing=nothing)
-    @boundscheck @assert size(J,1) == size(H,1) == size(Σ⁻¹,1) == size(Σ⁻¹,2) && size(J,2) == size(H,2) == size(H,3)
-    # C = 1/3 * Symmetric permutation of H[a,i,j] * J̃[a, k]
-    @tullio C[i,j,k] := (H[a,i,j] * Σ⁻¹[a,b] * J[b,k] + H[a,i,k] * Σ⁻¹[a,b] * J[b,j] + H[a,j,k] * Σ⁻¹[a,b] * J[b,i]) / 3
-end
-function _CencovTensor(J::AbstractMatrix, H::AbstractArray{<:Number,3}, Σ⁻¹::AbstractMatrix, N::Nothing=nothing)
-    @boundscheck @assert size(J,1) == size(H,1) == size(Σ⁻¹,1) == size(Σ⁻¹,2) && size(J,2) == size(H,2) == size(H,3)
-    # Prescale Jacobian
-    J̃ = Σ⁻¹ * J
-    # C = 1/3 * Symmetric permutation of H[a,i,j] * J̃[a, k]
-    @tullio C[i,j,k] := (H[a,i,j] * J̃[a, k] + H[a,j,k] * J̃[a, i] + H[a,k,i] * J̃[a, j]) / 3
-end
-function _CencovTensor(J::AbstractMatrix, H::AbstractArray{<:Number,3}, Σ⁻¹::AbstractMatrix, ∂Σ⁻¹::AbstractArray{<:Number,3})
-    @boundscheck @assert size(J,1) == size(H,1) == size(Σ⁻¹,1) == size(Σ⁻¹,2) == size(∂Σ⁻¹,1) == size(∂Σ⁻¹,2)
-    @boundscheck @assert size(J,2) == size(H,2) == size(H,3) == size(∂Σ⁻¹,3)
-    # Parameter-dependent mean part
-    @tullio T[i,j,k] := H[a,i,j] * Σ⁻¹[a,b] * J[b,k]
-    # Mean-covariance interaction
-    @tullio T[i,j,k] += -0.5* J[a,k] * ∂Σ⁻¹[a,b,i] * J[b,j]
-    # Pure covariance contribution
-    @tullio T[i,j,k] += -0.25 * ∂Σ⁻¹[a,b,i] * ∂Σ⁻¹[b,c,j] * ∂Σ⁻¹[c,a,k]
-    # Symmetrisation
-    @tullio C[i,j,k] := (T[i,j,k] + T[j,k,i] + T[k,i,j]) / 3
+function _CencovTensor(J::AbstractMatrix{T1}, Σ⁻¹::AbstractMatrix{T2}, ∂Σ⁻¹::AbstractArray{T3,3}; Inverter::Function=inv) where {T1<:Number,T2<:Number,T3<:Number}
+    @boundscheck @assert size(J,1) == size(Σ⁻¹,1) == size(Σ⁻¹,2) == size(∂Σ⁻¹,1) == size(∂Σ⁻¹,2)
+    @boundscheck @assert size(J,2) == size(∂Σ⁻¹,3)
+    Σ = Inverter(Σ⁻¹);    k = size(J,2)
+    # Precompute the mean-covariance contractions and covariance-scaled precision derivatives
+    M = [transpose(J) * view(∂Σ⁻¹, :, :, i) * J for i in 1:k]
+    B = [Σ * view(∂Σ⁻¹, :, :, i) for i in 1:k]
+    C = zeros(promote_type(T1,T2,T3), k, k, k)
+    for i in 1:k, j in i:k
+        Bij = B[i] * B[j]
+        for l in j:k
+            # tr(B_i B_j B_l), without forming another matrix product
+            covariance = sum(Bij[a,b] * B[l][b,a] for a in axes(Bij,1), b in axes(Bij,2))
+            value = -(M[l][i,j] + M[j][i,l] + M[i][j,l] + covariance)
+            # Symmetric precision derivatives make the trace symmetric in all three indices
+            C[i,j,l] = C[i,l,j] = C[j,i,l] = C[j,l,i] = C[l,i,j] = C[l,j,i] = value
+        end
+    end;    C
 end
 
 
