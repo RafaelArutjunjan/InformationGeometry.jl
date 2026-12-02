@@ -1,7 +1,8 @@
 
 
 # RecipesBase.@recipe f(DM::AbstractDataModel) = DM, MLE(DM)
-RecipesBase.@recipe function f(DM::AbstractDataModel, mle::AbstractVector{<:Number}=MLE(DM), xpositions::AbstractVector{<:Number}=xdata(DM); Confnum=1.0, ConfnumData=1, PlotVariance=false, dof=DOF(DM), Validation=false, Fisher=nothing, verbose=false)
+RecipesBase.@recipe function f(DM::AbstractDataModel, mle::AbstractVector{<:Number}=MLE(DM), xpositions::AbstractVector{<:Number}=xdata(DM); Confnum=1.0, ConfnumData=1, PlotVariance=false, dof=DOF(DM), Validation=false, Fisher=nothing, 
+                    Inverter=pinv, verbose=false)
     (xdim(DM) != 1 && Npoints(DM) > 1) && throw("Not programmed for plotting xdim != 1 yet.")
     xguide -->              (ydim(DM) > Npoints(DM) ? "Positions" : xnames(DM)[1])
     yguide -->              (ydim(DM) == 1 ? ynames(DM)[1] : "Observations")
@@ -67,7 +68,7 @@ RecipesBase.@recipe function f(DM::AbstractDataModel, mle::AbstractVector{<:Numb
         if PlotVariance || !NotPosDef(F)
             for (j,Conf) in enumerate(Confnum[Confnum .> 0])
                 if ydim(DM) == 1
-                    SqrtVar = VariancePropagation(DM, mle, icdfThreshold(dof,Conf) * pinv(F); Validation, Confnum=Conf, dof)(Windup(X, xdim(DM)))
+                    SqrtVar = VariancePropagation(DM, mle, icdfThreshold(dof,Conf) * Inverter(F); Validation, Confnum=Conf, dof)(Windup(X, xdim(DM)))
                     @series begin
                         seriescolor :=  get(plotattributes, :seriescolor, palette(color_palette)[6])
                         linestyle   --> :dash
@@ -76,7 +77,7 @@ RecipesBase.@recipe function f(DM::AbstractDataModel, mle::AbstractVector{<:Numb
                         X, [Y .+ SqrtVar Y .- SqrtVar]
                     end
                 else
-                    SqrtVar = VariancePropagation(DM, mle, icdfThreshold(dof,Conf) * pinv(F); Validation, Confnum=Conf, dof)(Windup(X, xdim(DM))) .|> x->Diagonal(x).diag
+                    SqrtVar = VariancePropagation(DM, mle, icdfThreshold(dof,Conf) * Inverter(F); Validation, Confnum=Conf, dof)(Windup(X, xdim(DM))) .|> x->Diagonal(x).diag
                     if ydim(DM) ≤ Npoints(DM)
                         # Y is (length(X) × ydim): column i = observable i along X
                         for i in 1:ydim(DM)
@@ -177,7 +178,8 @@ end
 
 RecipesBase.@recipe f(DM::AbstractDataModel, S::Symbol, mle=MLE(DM)) = DM, Val(S), mle
 RecipesBase.@recipe f(DM::AbstractDataModel, mle::AbstractVector{<:Number}, S::Symbol) = DM, Val(S), mle
-RecipesBase.@recipe function f(DM::AbstractDataModel, V::Val{:Individual}, mle::AbstractVector{<:Number}=MLE(DM), xpositions::AbstractVector{<:Number}=xdata(DM); Confnum=1, ConfnumData=1, PlotVariance=false, dof=DOF(DM), Validation=false, Fisher=nothing, verbose=false)
+RecipesBase.@recipe function f(DM::AbstractDataModel, V::Val{:Individual}, mle::AbstractVector{<:Number}=MLE(DM), xpositions::AbstractVector{<:Number}=xdata(DM); Confnum=1, ConfnumData=1, PlotVariance=false, dof=DOF(DM), Validation=false, Fisher=nothing, 
+                    Inverter=pinv, verbose=false)
     @series begin
         # Preserve the scale through the dataset's per-observable recipes.
         ConfnumData := ConfnumData
@@ -219,7 +221,7 @@ RecipesBase.@recipe function f(DM::AbstractDataModel, V::Val{:Individual}, mle::
         if PlotVariance || !NotPosDef(F)
             color_palette = get(plotattributes, :color_palette, :default)
             for (j,Conf) in enumerate(Confnum[Confnum .> 0])
-                SqrtVar = VariancePropagation(DM, mle, icdfThreshold(dof,Conf) * pinv(F); Validation, Confnum=Conf, dof)(Windup(X, xdim(DM))) .|> x->Diagonal(x).diag
+                SqrtVar = VariancePropagation(DM, mle, icdfThreshold(dof,Conf) * Inverter(F); Validation, Confnum=Conf, dof)(Windup(X, xdim(DM))) .|> x->Diagonal(x).diag
                 for i in 1:ydim(DM)
                     @series begin
                         subplot := i

@@ -266,9 +266,16 @@ function ParamTrafoString(CG::Union{AbstractConditionGrid,ParamTrafo}, args...; 
 end
 
 
+function FisherMetricCondition(CG::AbstractConditionGrid, i::Int, mle::AbstractVector=MLE(CG), Fisher::AbstractMatrix=FisherMetric(CG,mle); ADmode::Val=Val(:ForwardDiff), Inverter::Function=inv, 
+            InvFisher::AbstractMatrix=((NotPosDef(Fisher) && @warn "Given Fisher information not positive definite, using pseudo-inverse for plot."); pinv(Fisher)), kwargs...)
+    J = DerivableFunctionsBase._GetJac(ADmode)(Trafos(CG)[i], mle)
+    Inverter(J * InvFisher * transpose(J))
+end
+
+
 # Plotrecipe: plot all dms individually
 RecipesBase.@recipe function f(CG::AbstractConditionGrid, mle::AbstractVector{<:Number}=MLE(CG); idxs=1:length(Conditions(CG)), ConditionNames=view(InformationGeometry.ConditionNames(CG), idxs), 
-                        Confnum=1, Fisher=any(Confnum .> 0) ? FisherMetric(CG, mle) : nothing, ADmode=Val(:ForwardDiff))
+                        Confnum=1, Fisher=any(Confnum .> 0) ? FisherMetric(CG, mle) : nothing, ADmode=Val(:ForwardDiff), Inverter::Function=inv)
     ConditionNames isa Symbol && (ConditionNames = [ConditionNames])
     @assert ConditionNames isa AbstractVector{<:Symbol} && idxs isa Union{<:Int,AbstractArray{<:Int}}
     @assert all(∈(InformationGeometry.ConditionNames(CG)), ConditionNames) "Given condition names $ConditionNames not all in $(InformationGeometry.ConditionNames(CG))"
@@ -294,7 +301,7 @@ RecipesBase.@recipe function f(CG::AbstractConditionGrid, mle::AbstractVector{<:
                     else
                         J = DerivableFunctionsBase._GetJac(ADmode)(Trafos(CG)[ind], mle)
                         # pseudo-inverse here?
-                        try inv(J * InvFisher * transpose(J)) catch; nothing end
+                        try Inverter(J * InvFisher * transpose(J)) catch; nothing end
                     end
             else
                 Fisher --> nothing
@@ -306,7 +313,7 @@ end
 
 ## Order of data and fits is often messed up in nested plot recipes, so plot each individually and layout instead
 function RecipesBase.plot(CG::AbstractConditionGrid, mle::AbstractVector{<:Number}=MLE(CG); idxs=1:length(Conditions(CG)), ConditionNames=view(InformationGeometry.ConditionNames(CG), idxs), dof=DOF(CG),
-                        Confnum=1, Fisher=any(Confnum .> 0) ? FisherMetric(CG, mle) : nothing, ADmode=Val(:ForwardDiff), kwargs...)
+                        Confnum=1, Fisher=any(Confnum .> 0) ? FisherMetric(CG, mle) : nothing, ADmode=Val(:ForwardDiff), Inverter::Function=inv, kwargs...)
     ConditionNames isa Symbol && (ConditionNames = [ConditionNames])
     @assert ConditionNames isa AbstractVector{<:Symbol} && idxs isa Union{<:Int,AbstractArray{<:Int}}
     @assert all(∈(InformationGeometry.ConditionNames(CG)), ConditionNames) "Given condition names $ConditionNames not all in $(InformationGeometry.ConditionNames(CG))"
@@ -325,8 +332,7 @@ function RecipesBase.plot(CG::AbstractConditionGrid, mle::AbstractVector{<:Numbe
                     Fisher
                 else
                     J = DerivableFunctionsBase._GetJac(ADmode)(Trafos(CG)[ind], mle)
-                    # pseudo-inverse here?
-                    try inv(J * InvFisher * transpose(J)) catch; nothing end
+                    try Inverter(J * InvFisher * transpose(J)) catch; nothing end
                 end
             else
                 nothing
