@@ -205,9 +205,29 @@ function ysigmaProper(DM::AbstractDataModel, mle::AbstractVector=MLE(DM); ParamG
 end
 
 function yInvCovProper(CG::AbstractConditionGrid, mle::AbstractVector=MLE(CG); kwargs...)
-    HasEstimatedUncertainties(CG) && throw(ArgumentError("yInvCovProper: ConditionGrids with estimated uncertainties are not supported yet."))
-    BlockDiagonal([yInvCovProper(DM, Trafos(CG)[i](mle); kwargs...) for (i,DM) in enumerate(Conditions(CG))])
+    trafos = Trafos(CG)
+    blocks = [yInvCovProper(DM, trafos[i](mle); kwargs...) for (i,DM) in enumerate(Conditions(CG))]
+    # isempty(blocks) && return _PromotedBlockDiagonal(blocks, Union{})
+    _PrecisionBlockDiagonal(blocks, eltype(first(blocks)))
 end
+function _PrecisionBlockDiagonal(blocks, ::Type{T}) where T
+    # The common case needs neither type promotion nor block conversion
+    all(B -> eltype(B) === T, blocks) && return BlockDiagonal(blocks)
+    _PromotePrecisionBlocks(blocks)
+end
+# Estimated blocks can have dual entries, while fixed blocks always non-dual
+function _PromotePrecisionBlocks(blocks)
+    # Conditional type conversion
+    _PromotePrecisionBlock(::Type{T}, B::AbstractMatrix{T}) where T = B
+    _PromotePrecisionBlock(::Type{T}, B::AbstractMatrix) where T = T.(B)
+    # Blocks may have different matrix representations even with a common eltype
+    _PromotedBlockDiagonal(blocks, ::Type{T}) where T = BlockDiagonal(AbstractMatrix{T}[_PromotePrecisionBlock(T, B) for B in blocks])
+    # left fold avoids allocating and splatting a type vector for large grids
+    promoted = foldl((T,B)->promote_type(T, eltype(B)), blocks; init=Union{})
+    _PromotedBlockDiagonal(blocks, promoted)
+end
+
+
 function yInvCovProper(DM::AbstractDataModel, mle::AbstractVector=MLE(DM); ParamGetter::Function=GetOnlyModelParams(DM), kwargs...)
     !HasEstimatedUncertainties(DM) && return yInvCov(DM, mle; kwargs...)
     woundX = WoundX(DM);    woundY = Windup(EmbeddingMap(Val(true), Predictor(DM), ParamGetter(mle), woundX), ydim(DM))
