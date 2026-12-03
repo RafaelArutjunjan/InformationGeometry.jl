@@ -35,7 +35,7 @@ end
 # Only single arg
 for F in [:MLE, :LogLikeMLE, :pdim, :DOF, :name, :LogPrior, :HasPrior, :Domain, :InDomain, :loglikelihood, :Score, :FisherMetric, :AutoMetric, :CostHessian,
         :Data, :Conditions, :ConditionNames, :Trafos, :DataspaceDim, :Predictor, :dPredictor, :pnames, :Pnames,
-        :xdata, :ydata, :dims, :Npoints, :xdim, :ydim, 
+        :xdata, :ydata, :dims, :Npoints, :xdim, :ydim, :_FullNames,
         :logdetInvCov, :WoundX, :WoundY, :WoundYmasked, :WoundInvCov, :HasEstimatedUncertainties,
         :xnames, :ynames, :Xnames, :Ynames, :xdist, :ydist, :dist, :HasXerror, :HasMissingValues,
         :ReconstructDataMatrices, :SplitErrorParams, :SkipXs, :GetOnlyModelParams, :GetDomain, :GetInDomain,

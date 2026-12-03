@@ -1910,7 +1910,7 @@ end
 # Generate validation profile centered on prediction at a single independent variable t
 # Ficticious point contribution accounted for via prior field, if a prior already exists then it is not saved separately in the profile object but still accounted for
 function GetValidationProfilePoint(DM::AbstractDataModel, yComp::Int, t::Union{AbstractVector{<:Number},Number}; Confnum::Real=2.2, N::Int=21, LogLikelihoodFn::Function=loglikelihood(DM), ModelParExtractor::Function=GetOnlyModelParams(DM),
-                MLE::AbstractVector{<:Number}=MLE(DM), Model::ModelOrFunction=Predictor(DM), ydim::Int=InformationGeometry.ydim(DM), ypred::Real=Model(t,ModelParExtractor(MLE))[yComp], yoffset::Real=ypred,
+                MLE::AbstractVector{<:Number}=MLE(DM), Model::ModelOrFunction=SafePredictor(DM), ydim::Int=InformationGeometry.ydim(DM), ypred::Real=Model(t,ModelParExtractor(MLE))[yComp], yoffset::Real=ypred,
                 dof::Int=DOF(DM), Fisher::AbstractMatrix=FisherMetric(DM, MLE), IC::Real=icdfThreshold(dof,Confnum), ScaledInverseFisher::AbstractMatrix=IC * Symmetric(pinv(Fisher)), 
                 VarianceProp::Function=VariancePropagation(DM, MLE, ScaledInverseFisher; Confnum, dof), LinPredictionUncert::Real=(C=VarianceProp(t);   ydim>1 ? C[yComp, yComp] : C[1]),
                 DivideBy::Real=6, σv::Real=min(LinPredictionUncert/DivideBy,30.0), ValidationSafetyFactor::Real=2, ProfileGetter::Function=InformationGeometry.GetProfile, kwargs...) # Make Confnumsafety ratio σv/(obs + σv) to decrease computations when prediction profiles are desired?

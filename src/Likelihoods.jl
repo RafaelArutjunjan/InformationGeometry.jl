@@ -522,7 +522,7 @@ function LiftDataModel(DM::AbstractNonConditionGrid; SkipXs::Function=(xlen=leng
     end
     OldPred = Predictor(DM);    NewMap = (x,p::AbstractVector)->OldPred(x,SkipXs(p))
     NewPred = OldPred isa ModelMap ? remake(OldPred; Map=NewMap, pnames, Domain, xyp=(xdim(DM), ydim(DM), length(pnames))) : NewMap
-    remake(DM; Data=NewDS, MLE, LogLikelihoodFn, ScoreFn, FisherInfoFn, LogLikeMLE, model=NewPred, dmodel=AutoDiffDmodel(NewDS, NewPred), kwargs...)
+    remake(DM; Data=NewDS, MLE, LogLikelihoodFn, ScoreFn, FisherInfoFn, LogLikeMLE, model=NewPred, dmodel=DetermineDmodel(NewDS, NewPred), kwargs...)
 end
 
 
