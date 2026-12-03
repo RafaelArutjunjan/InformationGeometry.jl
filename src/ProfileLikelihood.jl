@@ -390,7 +390,7 @@ function GetProfile(DM::AbstractDataModel, Comp::Int, ps::AbstractVector{<:Real}
                         UseGrad::Bool=true, CostGradient::Union{Function,Nothing}=(!UseGrad ? nothing : (GenerateNewDerivatives ? MergedMethods(GetGrad(ADmode, CostFunction), GetGrad!(ADmode, CostFunction)) : NegScore(DM))),
                         UseHess::Bool=false, CostHessian::Union{Function,Nothing}=(!UseHess ? nothing : (GenerateNewDerivatives ? AutoMetricFromNegScore(CostGradient; ADmode) : CostHessian(DM))),
                         LogPriorFn::Union{Nothing,Function}=LogPrior(DM), SavePriors::Bool=!isnothing(LogPriorFn), Ndata::Int=DataspaceDim(DM), UseFscaling::Bool=false, Trafo::Symbol=UseFscaling ? :F : :Chi, 
-                        logLikeMLE::Real=LogLikeMLE(DM), KnownVariance::Bool=!HasEstimatedUncertainties(DM), MinimizeFunc::Function=InformationGeometry.minimize,
+                        LogLikeMLE::Real=LogLikeMLE(DM), KnownVariance::Bool=!HasEstimatedUncertainties(DM), MinimizeFunc::Function=InformationGeometry.minimize,
                         Fisher::Union{Nothing, AbstractMatrix}=(adaptive ? FisherMetricFn(MLE) : nothing), verbose::Bool=false, resort::Bool=true, Multistart::Int=0, maxval::Real=1e5, OnlyBreakOnBounds::Bool=false,
                         Domain::Union{Nothing, HyperCube}=GetDomain(DM), InDomain::Union{Nothing, Function}=GetInDomain(DM), ProfileDomain::Union{Nothing, HyperCube}=GetDomain(DM), tol::Real=1e-10,
                         meth=((isnothing(LogPriorFn) && !general && !HasEstimatedUncertainties(DM) && isloaded(:LsqFit)) ? nothing : DefaultFirstOrderOptimizer), OptimMeth=meth, OffsetResults::Bool=true,
@@ -412,10 +412,10 @@ function GetProfile(DM::AbstractDataModel, Comp::Int, ps::AbstractVector{<:Real}
     isnothing(SavedPs) || (@assert !adaptive && length(SavedPs) == length(ps) && length(SavedPs[1]) == length(MLE))
     UseStashOrSaved = isnothing(SavedPs) ? (Stash,i)->Stash : (Stash,i)->Drop(SavedPs[i],Comp)
     
-    # Point IS OUTSIDE confidence interval if: loglike < logLikeMLE - 0.5InformationGeometry.InvChisqCDF(dof, ConfVol(Confnum))
+    # Point IS OUTSIDE confidence interval if: loglike < LogLikeMLE - 0.5InformationGeometry.InvChisqCDF(dof, ConfVol(Confnum))
     # Until final rescaling after profile computation Res is likelihood without offset (larger is better) ⟹ CostThresh and MaxThreshold < 0 with offset already included
     # Should technically be called ObjectiveThreshold inside function
-    CostThreshold, MaxThreshold = logLikeMLE .- 0.5 .* (IC*MinSafetyFactor, IC*MaxSafetyFactor)
+    CostThreshold, MaxThreshold = LogLikeMLE .- 0.5 .* (IC*MinSafetyFactor, IC*MaxSafetyFactor)
 
     OptimDomain = Drop(Domain, Comp)
 
@@ -609,7 +609,7 @@ function GetProfile(DM::AbstractDataModel, Comp::Int, ps::AbstractVector{<:Real}
         end
     end
 
-    ProfileDataPostProcessing!!(Res, priors, Converged; MLE, dof, LogPriorFn, AllowNewMLE, IsCost, SavePriors, OffsetResults, logLikeMLE, Ndata, UseFscaling, Trafo, verbose, DM)
+    ProfileDataPostProcessing!!(Res, priors, Converged; MLE, dof, LogPriorFn, AllowNewMLE, IsCost, SavePriors, OffsetResults, LogLikeMLE, Ndata, UseFscaling, Trafo, verbose, DM)
     perm = sortperm(visitedps)
     # Param always first col, Res second, Converged last. Third column always priors IF length(cols) ≥ 4, columns after prior may be other saved information.
     # Lazy array construction via RecursiveArrayTools allows for preserving type information of columns while still being indexable as matrix
@@ -623,10 +623,10 @@ end
 
 
 function ProfileDataPostProcessing!!(Res::AbstractVector{<:Number}, priors::Union{Nothing,AbstractVector}, Converged::AbstractVector{<:Bool}; MLE::AbstractVector=Float64[], dof::Real=length(MLE), LogPriorFn::Union{Function,Nothing}=nothing, 
-                        AllowNewMLE::Bool=true, IsCost::Bool=true, SavePriors::Bool=!isnothing(priors), OffsetResults::Bool=true, logLikeMLE::Real=-Inf, Ndata::Int=-5000, 
+                        AllowNewMLE::Bool=true, IsCost::Bool=true, SavePriors::Bool=!isnothing(priors), OffsetResults::Bool=true, LogLikeMLE::Real=-Inf, Ndata::Int=-5000, 
                         UseFscaling::Bool=false, Trafo::Symbol=UseFscaling ? :F : :Chi, verbose::Bool=true, DM::Union{AbstractDataModel,Nothing}=nothing)
-    Logmax = AllowNewMLE ? max(try maximum(view(Res, Converged)) catch; -Inf end, logLikeMLE) : logLikeMLE
-    Logmax > logLikeMLE && @warn "Profile Likelihood analysis apparently found a likelihood value which is larger (i.e. better) than the previously stored LogLikeMLE. Continuing anyway."
+    Logmax = AllowNewMLE ? max(try maximum(view(Res, Converged)) catch; -Inf end, LogLikeMLE) : LogLikeMLE
+    Logmax > LogLikeMLE && @warn "Profile Likelihood analysis apparently found a likelihood value which is larger (i.e. better) than the previously stored LogLikeMLE. Continuing anyway."
     # Using pdim(DM) instead of 1 here, because it gives the correct result
     Priormax = SavePriors ? EvalLogPrior(LogPriorFn,MLE) : 0.0
     if OffsetResults
@@ -1051,11 +1051,11 @@ Compute parameter profiles while accounting for the uncertainties in the indepen
 """
 function FullParameterProfiles(DM::AbstractDataModel, Confnum::Real=2., Inds::AbstractVector{<:Int}=(1:pdim(DM)) .+ length(xdata(DM)); ADmode=Val(:ForwardDiff), pnames::AbstractVector{<:StringOrSymb}=_FullNames(DM), 
                     LogLikelihoodFn::Function=FullLiftedLogLikelihoodAfterEmbedding(DM), CostFunction::Function=Negate(LogLikelihoodFn), CostGradient=GetGrad!(ADmode, CostFunction), GenerateNewDerivatives::Bool=true,
-                    MLE::AbstractVector{<:Number}=TotalLeastSquaresV(DM), logLikeMLE::Real=LogLikelihoodFn(MLE), Fisher::AbstractMatrix=FullFisherMetric(DM,MLE), pDomain::Union{Nothing,HyperCube}=GetDomain(DM), Meta=:FullParameterProfiles,
+                    MLE::AbstractVector{<:Number}=TotalLeastSquaresV(DM), LogLikeMLE::Real=LogLikelihoodFn(MLE), Fisher::AbstractMatrix=FullFisherMetric(DM,MLE), pDomain::Union{Nothing,HyperCube}=GetDomain(DM), Meta=:FullParameterProfiles,
                     maxval::Real=1e3, xDomain::Union{Nothing,HyperCube}=(isnothing(pDomain) ? nothing : HyperCube(Fill(-maxval,length(xdata(DM))),Fill(maxval,length(xdata(DM))))), Domain::Union{Nothing,HyperCube}=(!isnothing(xDomain) && !isnothing(pDomain)) ? vcat(xDomain, pDomain) : FullDomain(xpdim(DM), maxval), 
                     ProfileDomain::Union{Nothing,HyperCube}=Domain, InDomain::Union{Nothing,Function}=isnothing(GetInDomain(DM)) ? nothing : GetInDomain(DM)∘(pd=pdim(DM);  x->(@view x[end-pd+1:end])), kwargs...)
     @assert HasXerror(DM)
-    ParameterProfiles(DM, Confnum, Inds; ADmode, pnames, LogLikelihoodFn, CostFunction, CostGradient, GenerateNewDerivatives, MLE, logLikeMLE, Fisher, Domain, InDomain, ProfileDomain, Meta, kwargs...)
+    ParameterProfiles(DM, Confnum, Inds; ADmode, pnames, LogLikelihoodFn, CostFunction, CostGradient, GenerateNewDerivatives, MLE, LogLikeMLE, Fisher, Domain, InDomain, ProfileDomain, Meta, kwargs...)
 end
 
 
@@ -1215,14 +1215,14 @@ function GetIntegrationProfile(DM::AbstractDataModel, Comp::Int, ps::Union{<:Tup
                 CostHessian::Union{Function,Nothing}=(GenerateNewDerivatives ? AutoMetricFromNegScore(CostGradient; ADmode) : CostHessian(DM)),
                 dof::Real=DOF(DM), Ndata::Int=DataspaceDim(DM), Confnum::Number=2, UseFscaling::Bool=false, Trafo::Symbol=UseFscaling ? :F : :Chi, verbose::Bool=true, 
                 IC::Real=eltype(MLE)(!UseFscaling ? icdfThreshold(dof,Confnum) : dof*InvFDistCDF(ConfVol(Confnum), dof, Ndata-dof; maxval=1e8)),
-                LogPriorFn::Union{Function,Nothing}=LogPrior(DM), logLikeMLE::Real=LogLikeMLE(DM), Domain::Union{Nothing, HyperCube}=GetDomain(DM), 
+                LogPriorFn::Union{Function,Nothing}=LogPrior(DM), LogLikeMLE::Real=LogLikeMLE(DM), Domain::Union{Nothing, HyperCube}=GetDomain(DM), 
                 ### Pure PostProcessing:
                 AllowNewMLE::Bool=true, IsCost::Bool=true, SavePriors::Bool=!isnothing(LogPriorFn), OffsetResults::Bool=true, SaveTrajectories::Bool=true, # Catch last
                 ### Catch from GetProfile Interface:
                 Fisher::AbstractMatrix=Array{Float64}(undef, 0, 0), InDomain::Union{Nothing,Function}=nothing, general::Bool=true, 
                 kwargs...)
-    LeftSol = IntegrationProfileArm(LogLikelihoodFn, MLE, Comp; ADmode, Left=true,  CostFunction, CostGradient, CostHessian, logLikeMLE, Confnum, IC, Domain, verbose, kwargs...)
-    RightSol= IntegrationProfileArm(LogLikelihoodFn, MLE, Comp; ADmode, Left=false, CostFunction, CostGradient, CostHessian, logLikeMLE, Confnum, IC, Domain, verbose, kwargs...)
+    LeftSol = IntegrationProfileArm(LogLikelihoodFn, MLE, Comp; ADmode, Left=true,  CostFunction, CostGradient, CostHessian, LogLikeMLE, Confnum, IC, Domain, verbose, kwargs...)
+    RightSol= IntegrationProfileArm(LogLikelihoodFn, MLE, Comp; ADmode, Left=false, CostFunction, CostGradient, CostHessian, LogLikeMLE, Confnum, IC, Domain, verbose, kwargs...)
 
     # Need to make sure all elements unique for interpolation
     path = Vector{eltype(MLE)}[]
@@ -1247,7 +1247,7 @@ function GetIntegrationProfile(DM::AbstractDataModel, Comp::Int, ps::Union{<:Tup
     priors = SavePriors ? map(LogPriorFn, path) : nothing
     Converged = trues(length(Res))
 
-    ProfileDataPostProcessing!!(Res, priors, Converged; MLE, dof, LogPriorFn, AllowNewMLE, IsCost, SavePriors, OffsetResults, logLikeMLE, Ndata, UseFscaling, Trafo, verbose, DM)
+    ProfileDataPostProcessing!!(Res, priors, Converged; MLE, dof, LogPriorFn, AllowNewMLE, IsCost, SavePriors, OffsetResults, LogLikeMLE, Ndata, UseFscaling, Trafo, verbose, DM)
     ResMat = SavePriors ? VectorOfArray([getindex.(path,Comp), Res, priors, Converged]) : VectorOfArray([getindex.(path,Comp), Res, Converged])
     (ResMat, path)
 end
@@ -1259,11 +1259,11 @@ function IntegrationProfileArm(LogLikelihoodFn::Function, MLE::AbstractVector{T}
                 CostGradient::Union{Nothing,Function}=isnothing(γ) ? nothing : GetGrad!(ADmode, CostFunction), levels::Int=1,
                 DiagonalRegularization::Union{Nothing, <:Real}=nothing, EmergencyDiagonalRegularization::Real=1e-9, γAdaptive::Bool=false, #!isnothing(γ), 
                 AdaptiveGammaCallback=nothing, # γAdaptive ? DiscreteCallback((u,t,int)->true, int->(int.p = (; int.p..., γ=UpdateFunction(int, int.p.γ)); nothing)) : nothing,
-                logLikeMLE::Real=LogLikelihoodFn(MLE), Confnum::Number=2, dof::Real=length(MLE), verbose::Bool=true, 
+                LogLikeMLE::Real=LogLikelihoodFn(MLE), Confnum::Number=2, dof::Real=length(MLE), verbose::Bool=true, 
                 IC::Real=T(icdfThreshold(dof,Confnum)), MinSafetyFactor::Real=1.05,
                 meth::AbstractODEAlgorithm=BS3(), tol::Real=1e-4, kwargs...) where T<:Number
 
-    n = length(MLE);    λ_indices = setdiff(1:n, Comp);    LogLikeThreshold = logLikeMLE - 0.5 * IC * MinSafetyFactor
+    n = length(MLE);    λ_indices = setdiff(1:n, Comp);    LogLikeThreshold = LogLikeMLE - 0.5 * IC * MinSafetyFactor
     ## The γ term only damps deviations from the nuisance optimality constraint in the direction of integration, so its sign must be flipped for the left arm which integrates towards decreasing ψ
     γeff = isnothing(γ) ? nothing : (γ < 0 && @warn "IntegrationProfileArm: Got negative γ=$γ. This actively destabilizes the profile trajectory!";   (Left ? -γ : γ))
     Hcache = DiffCache(Matrix{T}(undef, n, n); levels);   Gcache = isnothing(γ) || isnothing(CostGradient) ? nothing : DiffCache(Vector{T}(undef, n); levels)
@@ -1916,7 +1916,7 @@ function GetValidationProfilePoint(DM::AbstractDataModel, yComp::Int, t::Union{A
     MakeNewMLE(MLE::ComponentVector{T}) where T<:Number = ComponentVector{T}(original=MLE; new=T(ypred-yoffset))
     mleNew = MakeNewMLE(MLE);    NewFisher = Diagonal(Fill(σv^-2, length(mleNew)))
     B = ValidationSafetyFactor*σv*sqrt(2*IC);    Ran = range(-B + (ypred-yoffset), B + (ypred-yoffset); length=N)
-    ProfileGetter(DM, length(mleNew), Ran; LogLikelihoodFn=VPL, LogPriorFn=FictDataPointPrior, dof, MLE=mleNew, logLikeMLE=VPL(mleNew), GenerateNewDerivatives=true, 
+    ProfileGetter(DM, length(mleNew), Ran; LogLikelihoodFn=VPL, LogPriorFn=FictDataPointPrior, dof, MLE=mleNew, LogLikeMLE=VPL(mleNew), GenerateNewDerivatives=true, 
                 Fisher=NewFisher, Confnum, N, IsCost=true, Domain=nothing, InDomain=nothing, ProfileDomain=nothing, AllowNewMLE=false, general=true, SavePriors=true, kwargs...)
 end
 
