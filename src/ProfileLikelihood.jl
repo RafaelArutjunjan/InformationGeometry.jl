@@ -1253,21 +1253,19 @@ function GetIntegrationProfile(DM::AbstractDataModel, Comp::Int, ps::Union{<:Tup
 end
 
 function IntegrationProfileArm(LogLikelihoodFn::Function, MLE::AbstractVector{T}, Comp::Int; ADmode::Val=Val(:ForwardDiff), Left::Bool=false,
-                CostFunction::Function=Negate(LogLikelihoodFn), CostHessian::Function=GetHess!(ADmode, CostFunction), γ::Union{Nothing,Real}=nothing, 
+                Domain::Union{Nothing, HyperCube}=nothing, ProfileDomain::Union{Nothing, HyperCube}=Domain,
+                Endtime::Real=1e2, tspan::Tuple{<:Number,<:Number}=(MLE[Comp], Left ? MLE[Comp] -Endtime : MLE[Comp] +Endtime),
+                CostFunction::Function=Negate(LogLikelihoodFn), CostHessian::Function=GetHess!(ADmode, CostFunction), γ::Union{Nothing,<:Real}=nothing, # 3inv(abs(tspan[2]-tspan[1])), 
                 CostGradient::Union{Nothing,Function}=isnothing(γ) ? nothing : GetGrad!(ADmode, CostFunction), levels::Int=1,
                 DiagonalRegularization::Union{Nothing, <:Real}=nothing, EmergencyDiagonalRegularization::Real=1e-9, γAdaptive::Bool=false, #!isnothing(γ), 
                 AdaptiveGammaCallback=nothing, # γAdaptive ? DiscreteCallback((u,t,int)->true, int->(int.p = (; int.p..., γ=UpdateFunction(int, int.p.γ)); nothing)) : nothing,
                 logLikeMLE::Real=LogLikelihoodFn(MLE), Confnum::Number=2, dof::Real=length(MLE), verbose::Bool=true, 
                 IC::Real=T(icdfThreshold(dof,Confnum)), MinSafetyFactor::Real=1.05,
-                Domain::Union{Nothing, HyperCube}=nothing, ProfileDomain::Union{Nothing, HyperCube}=Domain,
-                Endtime::Real=1e2, psi_span::Tuple{<:Number,<:Number}=(MLE[Comp], Left ? MLE[Comp] -Endtime : MLE[Comp] +Endtime),
                 meth::AbstractODEAlgorithm=BS3(), tol::Real=1e-4, kwargs...) where T<:Number
 
     n = length(MLE);    λ_indices = setdiff(1:n, Comp);    LogLikeThreshold = logLikeMLE - 0.5 * IC * MinSafetyFactor
-    ## The γ retraction term only damps deviations from the nuisance optimality constraint in the direction
-    ## of integration, so its sign must be flipped for the left arm which integrates towards decreasing ψ.
-    γeff = isnothing(γ) ? nothing : (Left ? -γ : γ)
-    !isnothing(γeff) && γeff < 0 && @warn "IntegrationProfileArm: Got negative γ=$γeff. This actively destabilizes the profile trajectory!"
+    ## The γ term only damps deviations from the nuisance optimality constraint in the direction of integration, so its sign must be flipped for the left arm which integrates towards decreasing ψ
+    γeff = isnothing(γ) ? nothing : (γ < 0 && @warn "IntegrationProfileArm: Got negative γ=$γ. This actively destabilizes the profile trajectory!";   (Left ? -γ : γ))
     Hcache = DiffCache(Matrix{T}(undef, n, n); levels);   Gcache = isnothing(γ) || isnothing(CostGradient) ? nothing : DiffCache(Vector{T}(undef, n); levels)
     θcache = DiffCache(copy(MLE); levels);     HλλCache = DiffCache(Matrix{T}(undef, n-1, n-1); levels)
     # rhsCache = DiffCache(Vector{T}(undef, n-1); levels);    
@@ -1278,22 +1276,16 @@ function IntegrationProfileArm(LogLikelihoodFn::Function, MLE::AbstractVector{T}
     @inline FastFill!(Res, Input, rowinds::AbstractVector, colinds::AbstractVector) = (@inbounds for j in eachindex(colinds) cj = colinds[j]; @inbounds for i in eachindex(rowinds) Res[i,j] = Input[rowinds[i], cj] end end; nothing)
     @inline FastFill!(Res, NoInput::Nothing, inds, args...) = NoInput
     
-    @inline PrepareGradientCorrection!(G, γ::Nothing, CostGradient, θ) = nothing
-    @inline PrepareGradientCorrection!(G, γ::Number, CostGradient, θ) = (CostGradient(G, θ);     G .*= γ;    nothing)
+    @inline PrepareGradientCorrection!(G, γeff::Nothing, CostGradient, θ) = nothing
+    @inline PrepareGradientCorrection!(G, γeff::Number, CostGradient, θ) = (CostGradient(G, θ);     G .*= γeff;    nothing)
     @inline ConditionalAddGradient!(rhs, G::Nothing, inds) = G
     @inline ConditionalAddGradient!(rhs, G, inds) = (@inbounds for i in eachindex(inds)  rhs[i] += G[inds[i]]  end; nothing)
 
     @inline RegularizeDiagonal!(M, Regularization::Number) = (@inbounds for i in axes(M,1)   M[i,i] += Regularization end;   nothing)
     @inline RegularizeDiagonal!(M, N::Nothing) = N
-    # @inline function GradientCorrection!(Hλψ::AbstractVector, γ::Number, CostGradient::Function, Gcache::AbstractVector, θ::AbstractVector, λ_indices)
-    #     # Using minus here since CostGradient already has minus compared wrt likelihood gradient
-    #     G = UnrollCache(Gcache, θ)
-    #     CostGradient(G, θ);     G .*= γ;    FastFill!(Hλψ, G, λ_indices);      nothing
-    # end
-    ## Use diffcache to make differentiable?
+    
     function ProfileODE!(dλ_dψ::AbstractVector{<:Number}, λ::AbstractVector{<:Number}, unusedparams, ψ::Number)
         H = UnrollCache(Hcache, λ, ψ);      Hλλ = UnrollCache(HλλCache, λ, ψ);      θ = UnrollCache(θcache, λ, ψ)
-        # rhs = UnrollCache(rhsCache, λ, ψ);      
         Hλψ = UnrollCache(HλψCache, λ, ψ);     G = UnrollCache(Gcache, λ, ψ)
 
         θ[Comp] = ψ;    θ[λ_indices] .= λ;     CostHessian(H, θ)
@@ -1328,7 +1320,7 @@ function IntegrationProfileArm(LogLikelihoodFn::Function, MLE::AbstractVector{T}
         end
         dλ_dψ .= -Hλψ;      nothing
     end
-    prob = ODEProblem(ODEFunction(ProfileODE!), MLE[λ_indices], psi_span)
+    prob = ODEProblem(ODEFunction(ProfileODE!), MLE[λ_indices], tspan)
 
     function EarlyTermination(λ::AbstractVector{<:Number}, ψ::Number, int)
         θ = UnrollCache(θcache, λ, ψ)
