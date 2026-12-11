@@ -1,7 +1,7 @@
 module InformationGeometryMakieExt
 
     using InformationGeometry, Makie
-    using Distributions, DataInterpolations, LinearAlgebra, PlotUtils
+    using Distributions, DataInterpolations, LinearAlgebra, PlotUtils, DerivableFunctionsBase
 
     import InformationGeometry: ParameterProfilesView, IsPopulated, PlotSizer, GetConverged, Profiles, Trajectories, DOF, ApplyTrafoNames, pnames
     import InformationGeometry: IsCost, Convergify, HasPriors, icdfThreshold
@@ -71,17 +71,19 @@ module InformationGeometryMakieExt
         )
     end
 
-    
 
     ### ParameterProfiles
 
-    function Makie.plot(P::ParameterProfiles; Trafo::Function=identity, ylims::Union{Nothing,Tuple}=nothing, Interpolate::Bool=false, Confnum::AbstractVector{<:Integer}=1:5, dof::Integer=DOF(P), MaxLevel::Union{Nothing,Real}=nothing, kwargs...)
+    profile_column(T::AbstractMatrix, i) = view(T, :, i)
+    profile_column(T, i) = T.u[i]
+
+    function Makie.plot(P::ParameterProfiles; Trafo::Function=identity, ylims::Union{Nothing,Tuple}=nothing, Interpolate::Bool=false, Confnum=1:5, dof::Integer=DOF(P), MaxLevel::Union{Nothing,Real}=nothing, kwargs...)
         PopulatedInds = IsPopulated(P);     n_plots = sum(PopulatedInds)
         n_plots == 0 && error("No populated profiles to plot")
         if ylims === nothing
             tol = 0.05
-            M = [maximum(view(T.u[2], GetConverged(T))) for T in Profiles(P) if !all(isnan, T.u[1]) && any(GetConverged(T)) && maximum(view(T.u[2], GetConverged(T))) > tol]
-            maxy = length(M) > 0 ? median(M) : median([maximum(T.u[2]) for T in Profiles(P) if !all(isnan, T.u[1])])
+            M = [maximum(view(profile_column(T, 2), GetConverged(T))) for T in Profiles(P) if !all(isnan, profile_column(T, 1)) && any(GetConverged(T)) && maximum(view(profile_column(T, 2), GetConverged(T))) > tol]
+            maxy = length(M) > 0 ? InformationGeometry.median(M) : InformationGeometry.median([maximum(profile_column(T, 2)) for T in Profiles(P) if !all(isnan, profile_column(T, 1))])
             maxy = maxy < tol ? (maxy < 1e-8 ? tol : Inf) : maxy
             ylims = (Trafo(-tol), Trafo(maxy))
         end
@@ -100,7 +102,7 @@ module InformationGeometryMakieExt
             end
         end;    fig
     end
-    function Makie.plot!(ax::Axis, PV::ParameterProfilesView, V::Val=Val(false); Trafo::Function=identity, ylims::Union{Nothing,Tuple}=nothing, Interpolate::Bool=false, Confnum::AbstractVector{<:Integer}=1:5, dof::Integer=DOF(PV), MaxLevel::Union{Nothing,Real}=nothing, kwargs...)
+    function Makie.plot!(ax::Axis, PV::ParameterProfilesView, V::Val{false}=Val(false); Trafo::Function=identity, ylims::Union{Nothing,Tuple}=nothing, Interpolate::Bool=false, Confnum=1:5, dof::Integer=DOF(PV), MaxLevel::Union{Nothing,Real}=nothing, kwargs...)
         i = PV.i
         ax.xlabel = pnames(PV)[i]
         ax.ylabel = ApplyTrafoNames(IsCost(PV) ? "W = 2[ℓ_mle - ℓ(θ)]" : "Conf. level [σ]", Trafo)
@@ -111,28 +113,29 @@ module InformationGeometryMakieExt
             F = InterpolatedProfiles(PV, Interp); xran = range(F.t[1], F.t[end]; length=300)
             lines!(ax, xran, map(Trafo∘F, xran); color=Makie.wong_colors()[1], linewidth=2, label="Interpolated Profile", linecap=:round, joinstyle=:round, kwargs...)
         else
-            Conv = GetConverged(Profiles(PV)); y_vals = Convergify(Profiles(PV).u[2], Conv)
-            lines!(ax, Profiles(PV).u[1], Trafo.(@view y_vals[:,1]); linewidth=2, color=Makie.wong_colors()[1], label="Profile Likelihood", linecap=:round, joinstyle=:round, kwargs...)
-            !all(Conv) && lines!(ax, Profiles(PV).u[1], Trafo.(@view y_vals[:,2]); color=Makie.wong_colors()[2], linewidth=2, label=nothing, linecap=:round, joinstyle=:round, kwargs...)
+            Conv = GetConverged(Profiles(PV)); y_vals = Convergify(profile_column(Profiles(PV), 2), Conv)
+            lines!(ax, profile_column(Profiles(PV), 1), Trafo.(@view y_vals[:,1]); linewidth=2, color=Makie.wong_colors()[1], label="Profile Likelihood", linecap=:round, joinstyle=:round, kwargs...)
+            !all(Conv) && lines!(ax, profile_column(Profiles(PV), 1), Trafo.(@view y_vals[:,2]); color=Makie.wong_colors()[2], linewidth=2, label=nothing, linecap=:round, joinstyle=:round, kwargs...)
         end
         if HasPriors(PV)
             if Interpolate
                 Interp = QuadraticSpline;   Conv = GetConverged(Profiles(PV))
                 !all(Conv) && @warn "Interpolating profile $i but $(sum(.!Conv))/$(length(Conv)) points not converged."
-                F = Interp(Profiles(PV).u[3], Profiles(PV).u[1]); xran = range(F.t[1], F.t[end]; length=300)
+                F = Interp(profile_column(Profiles(PV), 3), profile_column(Profiles(PV), 1)); xran = range(F.t[1], F.t[end]; length=300)
                 lines!(ax, xran, vec(map(Trafo∘F, xran)); color=Makie.wong_colors()[3], linewidth=2, linestyle=:dash, alpha=0.85, label="Prior contribution", linecap=:round, joinstyle=:round)
             else
-                Conv = GetConverged(Profiles(PV)); y_vals = Convergify(Profiles(PV).u[3], Conv)
-                lines!(ax, Profiles(PV).u[1], Trafo.(@view y_vals[:,1]); color=Makie.wong_colors()[3], linewidth=2, linestyle=:dash, alpha=0.85, label="Prior contribution", linecap=:round, joinstyle=:round)
-                !all(Conv) && lines!(ax, Profiles(PV).u[1], Trafo.(@view y_vals[:,2]); color=Makie.wong_colors()[4], linewidth=2, linestyle=:dash, alpha=0.85, label="Prior contribution", linecap=:round, joinstyle=:round)
+                Conv = GetConverged(Profiles(PV)); y_vals = Convergify(profile_column(Profiles(PV), 3), Conv)
+                lines!(ax, profile_column(Profiles(PV), 1), Trafo.(@view y_vals[:,1]); color=Makie.wong_colors()[3], linewidth=2, linestyle=:dash, alpha=0.85, label="Prior contribution", linecap=:round, joinstyle=:round)
+                !all(Conv) && lines!(ax, profile_column(Profiles(PV), 1), Trafo.(@view y_vals[:,2]); color=Makie.wong_colors()[4], linewidth=2, linestyle=:dash, alpha=0.85, label="Prior contribution", linecap=:round, joinstyle=:round)
             end
         end
         scatter!(ax, [MLE(PV)[i]], [Trafo(0.0)]; marker=:hexagon, markersize=12, color=:red, strokewidth=0, label=nothing)
-        if IsCost(PV) && all(Confnum .> 0)
-            MaxLevel === nothing && (MaxLevel = maximum(view(Profiles(PV).u[2], GetConverged(Profiles(PV))); init=-Inf))
-            sorted_conf = sort(Confnum; rev=true)
+        levels = Confnum isa Real ? [Confnum] : collect(Confnum)
+        if IsCost(PV) && !isempty(levels) && all(>(0), levels)
+            MaxLevel === nothing && (MaxLevel = maximum(view(profile_column(Profiles(PV), 2), GetConverged(Profiles(PV))); init=-Inf))
+            sorted_conf = sort(levels; rev=true)
             for (j, (Conf, Thresh)) in enumerate(zip(sorted_conf, convert.(eltype(MLE(PV)), icdfThreshold.(dof, sorted_conf))))
-                Thresh < MaxLevel && hlines!(ax, [Trafo(Thresh)]; linewidth=1.5, linestyle=:dash, color=palette(:viridis, length(sorted_conf); rev=true)[j], linecap=:round, label="$(j)σ level, dof=$dof")
+                Thresh < MaxLevel && hlines!(ax, [Trafo(Thresh)]; linewidth=1.5, linestyle=:dash, color=PlotUtils.palette(:viridis, length(sorted_conf); rev=true)[j], linecap=:round, label="$(Conf)σ level, dof=$dof")
             end
         end
         ylims !== nothing && ylims!(ax, ylims)
@@ -144,6 +147,62 @@ module InformationGeometryMakieExt
         return fig
     end
 
+    function Makie.plot(PV::ParameterProfilesView, ::Val{true};
+                        TrafoPath::Function=identity, Interpolate::Bool=false, kwargs...)
+        path = Trajectories(PV)
+        (isnothing(path) || isempty(path)) && throw(ArgumentError("Profile does not contain trajectories."))
+        fig = Figure()
+        ax = Axis(fig[1, 1])
+        Makie.plot!(ax, PV, Val(false); Interpolate, kwargs...)
+        pathax = Axis(fig[2, 1]; xlabel=pnames(PV)[PV.i], ylabel="Parameter value")
+        x = profile_column(Profiles(PV), 1)
+        for i in eachindex(first(path))
+            lines!(pathax, x, TrafoPath.(getindex.(path, i)); label=pnames(PV)[i])
+        end
+        axislegend(pathax)
+        fig
+    end
+    Makie.plot(PV::ParameterProfilesView, trajectories::Bool; kwargs...) = Makie.plot(PV, Val(trajectories); kwargs...)
+
+    Makie.plot(P::ParameterProfiles, mode::Symbol; kwargs...) = Makie.plot(P, Val(mode); kwargs...)
+    Makie.plot(P::ParameterProfiles, ::Val{false}; kwargs...) = Makie.plot(P; kwargs...)
+    function Makie.plot(P::ParameterProfiles, trueparams::AbstractVector; kwargs...)
+        length(trueparams) == length(Profiles(P)) || throw(DimensionMismatch("Expected one true value per profile"))
+        fig = Makie.plot(P; kwargs...)
+        axes = [a for a in fig.content if a isa Axis]
+        for (ax, i) in zip(axes, findall(IsPopulated(P)))
+            vlines!(ax, [trueparams[i]]; linestyle=:dash, label="True value")
+        end
+        fig
+    end
+
+    function Makie.plot(P::ParameterProfiles, ::Val{:PlotParameterTrajectories};
+                        idxs=nothing, BiLog::Bool=true,
+                        TrafoPath::Function=(BiLog ? InformationGeometry.BiLog : identity), kwargs...)
+        InformationGeometry.HasTrajectories(P) || throw(ArgumentError("Profiles do not contain trajectories."))
+        paths = Trajectories(P)
+        firstpath = findfirst(x -> !isnothing(x) && !isempty(x), paths)
+        isnothing(firstpath) && throw(ArgumentError("Profiles do not contain trajectories."))
+        n = length(first(paths[firstpath]))
+        inds = isnothing(idxs) ? collect(1:min(n, 3)) : collect(idxs)
+        2 ≤ length(inds) ≤ 3 && allunique(inds) && all(i -> 1 ≤ i ≤ n, inds) ||
+            throw(ArgumentError("Select two or three distinct trajectory coordinates."))
+        names = pnames(P)
+        labels = [ApplyTrafoNames(names[i], TrafoPath) for i in inds]
+        fig = Figure()
+        ax = length(inds) == 2 ? Axis(fig[1, 1]; xlabel=labels[1], ylabel=labels[2]) :
+            Axis3(fig[1, 1]; xlabel=labels[1], ylabel=labels[2], zlabel=labels[3])
+        for (i, path) in enumerate(paths)
+            (isnothing(path) || isempty(path)) && continue
+            coords = [TrafoPath.(getindex.(path, k)) for k in inds]
+            lines!(ax, coords...; label="Comp $i", kwargs...)
+        end
+        if length(MLE(P)) ≥ maximum(inds)
+            scatter!(ax, ([TrafoPath(MLE(P)[k])] for k in inds)...; color=:red, marker=:hexagon)
+        end
+        fig
+    end
+
 
 
 
@@ -152,13 +211,33 @@ module InformationGeometryMakieExt
     import InformationGeometry: AbstractUnknownUncertaintyDataSet, HasXerror
     import InformationGeometry: SubDataSetComponent, predictedY, NotPosDef, WoundY
 
+    # Uncertainty accessors may return flat vectors, vectors of blocks, or a
+    # covariance matrix. Reinsert missing observations before splitting series.
+    function plot_sigmas(sig, mask=nothing)
+        vals = sig isa AbstractMatrix ? sqrt.(diag(sig)) : collect(sig)
+        vals = any(v -> v isa AbstractArray, vals) ? reduce(vcat, vals) : vals
+        if !isnothing(mask)
+            if length(vals) != length(mask)
+                full = fill(NaN, length(mask))
+                full[mask] .= vals
+                return full
+            end
+            vals = float.(vals)
+            vals[.!mask] .= NaN
+        end
+        vals
+    end
+    ymask(DS) = DS isa Union{DataSetUncertain,UnknownVarianceDataSet} ? DS.datakeep : nothing
+    xmask(DS) = DS isa UnknownVarianceDataSet ? DS.xdatakeep : nothing
+    datamatrix(x::AbstractMatrix) = x
+    datamatrix(x::AbstractVector) = Unpack(x)
+
     """
         Makie.plot(DM::AbstractDataModel, mle, xpositions; Confnum=1.0, ConfnumData=1, PlotVariance=false, dof=DOF(DM), Validation=false)
     Inner method: builds a Makie Figure and Axis, plots the data (with errors
     if present), the model fit, and optional variance bands.
     """
-    function Makie.plot(DM::AbstractDataModel, mle::AbstractVector{<:Number} = MLE(DM), xpositions::AbstractVector{<:Number} = xdata(DM); Confnum::Real = 1.0, ConfnumData::Real = 1, PlotVariance::Bool = false,
-                        dof::Real = DOF(DM), Validation::Bool = false, Padding::Real = 0.05, Fisher=nothing, verbose::Bool=false, kwargs...)
+    function Makie.plot(DM::InformationGeometry.AbstractNonConditionGrid, mle::AbstractVector{<:Number} = MLE(DM), xpositions::AbstractVector{<:Number} = xdata(DM); Padding::Real = 0.05, kwargs...)
 
         (xdim(DM) != 1 && Npoints(DM) > 1) && error("Not programmed for plotting xdim != 1 yet.")
 
@@ -167,13 +246,26 @@ module InformationGeometryMakieExt
         ttl    = string(name(DM))
 
         fig = Makie.Figure()
-        ax  = Makie.Axis(fig[1, 1]; xlabel = xlabel, ylabel = ylabel, title = ttl, limits=(HyperCube(extrema(xdata(DM)); Padding)[1], nothing))
+        limits = ydim(DM) > Npoints(DM) ? (nothing, nothing) : (HyperCube(extrema(xdata(DM)); Padding)[1], nothing)
+        ax  = Makie.Axis(fig[1, 1]; xlabel = xlabel, ylabel = ylabel, title = ttl, limits=limits)
+        Makie.plot!(ax, DM, mle, xpositions; kwargs...)
+        Makie.axislegend(ax; position=:rb)
+        fig
+    end
+
+    function Makie.plot!(ax::Axis, DM::InformationGeometry.AbstractNonConditionGrid, mle::AbstractVector{<:Number}=MLE(DM), xpositions::AbstractVector{<:Number}=xdata(DM); Confnum=1.0, ConfnumData::Real=1, PlotVariance::Bool=false,
+                         dof::Real=DOF(DM), Validation::Bool=false, Fisher=nothing, Inverter=pinv, verbose::Bool=false, kwargs...)
+        (xdim(DM) != 1 && Npoints(DM) > 1) && throw(ArgumentError("Plotting a model requires one predictor."))
 
         # Pass unscaled uncertainties at the supplied parameters; the dataset
         # method applies ConfnumData exactly once, independently of the bands.
-        Makie.plot!(ax, Data(DM), Val(:Default), xpositions; ConfnumData,
-                    xsig=Data(DM) isa DataSetUncertain ? xsigma(Data(DM)) : xsigma(DM, mle),
-                    ysig=ysigma(DM, mle), kwargs...)
+        if Data(DM) isa GeneralizedDataSet
+            Makie.plot!(ax, Data(DM), xpositions; ConfnumData, kwargs...)
+        else
+            Makie.plot!(ax, Data(DM), Val(:Default), xpositions; ConfnumData,
+                        xsig=Data(DM) isa DataSetUncertain ? xsigma(Data(DM)) : xsigma(DM, mle),
+                        ysig=ysigma(DM, mle), kwargs...)
+        end
 
         X = (ydim(DM) ≤ Npoints(DM)) ? DomainSamples(extrema(xdata(DM)); N=401) : xdata(DM)
         Y = InformationGeometry.predictedY(DM, mle, X)
@@ -182,8 +274,8 @@ module InformationGeometryMakieExt
         palette_colors = Makie.wong_colors()
 
         # Prepare line labels + colors
-        RSEs = ResidualStandardError(DM, mle; verbose)
-        RSEs = isnothing(RSEs) ? nothing : convert.(Float64, RSEs)
+        RSEs = InformationGeometry.HasMissingValues(Data(DM)) ? nothing : ResidualStandardError(DM, mle; verbose)
+        RSEs = isnothing(RSEs) ? nothing : (RSEs isa Number ? [Float64(RSEs)] : Float64.(RSEs))
 
         # ------------------------------------------------------------------
         # Plot the fit lines
@@ -215,14 +307,15 @@ module InformationGeometryMakieExt
             end
         end
 
-        if any(Confnum .> 0)
+        levels = Confnum isa Real ? [Confnum] : collect(Confnum)
+        if any(>(0), levels)
             F = isnothing(Fisher) ? FisherMetric(DM, mle) : Fisher
             if PlotVariance || !NotPosDef(F)
-                for (j, Conf) in enumerate(Confnum[Confnum .> 0])
+                for (j, Conf) in enumerate(filter(>(0), levels))
                     if ydim(DM) == 1
                         SqrtVar = VariancePropagation(
                             DM, mle,
-                            icdfThreshold(dof,Conf) * pinv(F);
+                            icdfThreshold(dof,Conf) * Inverter(F);
                             Validation = Validation,
                             Confnum    = Conf,
                             dof        = dof
@@ -234,24 +327,27 @@ module InformationGeometryMakieExt
                     else
                         SqrtVar = VariancePropagation(
                             DM, mle,
-                            icdfThreshold(dof,Confnum) * pinv(F);
+                            icdfThreshold(dof,Conf) * Inverter(F);
                             Validation = Validation,
                             Confnum    = Conf,
                             dof        = dof
                         )(Windup(X, xdim(DM))) .|> x -> Diagonal(x).diag
 
-                        for i in 1:ydim(DM)
-                            clr = palette_colors[mod1(i*ydim(DM)+j, length(palette_colors))]
-                            Makie.band!(ax, X,
-                                view(Y, :, i) .- getindex.(SqrtVar, i),
-                                view(Y, :, i) .+ getindex.(SqrtVar, i);
+                        transposed = ydim(DM) > Npoints(DM)
+                        positions = length(xpositions) == ydim(DM) ? xpositions : (1:ydim(DM))
+                        for i in 1:(transposed ? length(X) : ydim(DM))
+                            clr = palette_colors[mod1(i, length(palette_colors))]
+                            center = view(Y, :, i)
+                            spread = transposed ? SqrtVar[i] : getindex.(SqrtVar, i)
+                            Makie.band!(ax, transposed ? positions : X,
+                                center .- spread, center .+ spread;
                                 color = (clr, 0.25),
                                 label = "Linearized $(Conf)σ $((Validation ? "Validation" : "Conf.")) Band")
                         end
                     end
                 end
             end
-        end;    fig
+        end;    ax
     end
 
     """
@@ -268,6 +364,46 @@ module InformationGeometryMakieExt
         end
     end
 
+    function Makie.plot(DS::GeneralizedDataSet, positions::AbstractVector{<:Number}=xdata(DS);
+                        ConfnumData::Real=1, color=:blue, N::Int=200, kwargs...)
+        xdim(DS) + ydim(DS) == 2 || throw(ArgumentError("Uncertainty ellipses require two data dimensions."))
+        N ≥ 3 || throw(ArgumentError("At least three ellipse points are required."))
+        names = vcat(xnames(DS), ynames(DS))
+        fig = Figure()
+        ax = Axis(fig[1, 1]; xlabel=names[1], ylabel=names[2], title=string(name(DS)))
+        Makie.plot!(ax, DS, positions; ConfnumData, color, N, kwargs...)
+        fig
+    end
+    function Makie.plot!(ax::Axis, DS::GeneralizedDataSet, positions::AbstractVector{<:Number}=xdata(DS);
+                         ConfnumData::Real=1, color=:blue, N::Int=200, kwargs...)
+        xdim(DS) + ydim(DS) == 2 || throw(ArgumentError("Uncertainty ellipses require two data dimensions."))
+        θ = range(0, 2π; length=N)
+        unitcircle = [cos.(θ)'; sin.(θ)']
+        dist = InformationGeometry.dist(DS)
+        for (center, covariance) in InformationGeometry.ToEllipsoidTuples(InformationGeometry.GetMean(dist), InformationGeometry.Sigma(dist), InformationGeometry.dims(DS))
+            points = center .+ ConfnumData .* (cholesky(Symmetric(Matrix(covariance))).L * unitcircle)
+            poly!(ax, Makie.Point2f.(view(points, 1, :), view(points, 2, :)); color=(color, 0.3), kwargs...)
+            scatter!(ax, [center[1]], [center[2]]; color, label="Data")
+        end
+        ax
+    end
+
+    Makie.plot!(ax::Axis, DS::AbstractDataSet, positions::AbstractVector{<:Number}=xdata(DS); kwargs...) =
+        Makie.plot!(ax, DS, Val(:Default), positions; kwargs...)
+
+    function Makie.plot(objects::AbstractVector{<:Union{AbstractDataSet,InformationGeometry.AbstractNonConditionGrid}}; kwargs...)
+        isempty(objects) && throw(ArgumentError("Select at least one dataset or model."))
+        fig = Figure(size=PlotSizer(length(objects)))
+        nc = min(length(objects), 3)
+        for (i, object) in enumerate(objects)
+            xdim(object) == 1 || throw(ArgumentError("Multiple-object plots require one predictor per object."))
+            ax = Axis(fig[cld(i, nc), mod1(i, nc)]; title=string(name(object)), xlabel=xnames(object)[1],
+                      ylabel=ydim(object) == 1 ? ynames(object)[1] : "Observations")
+            Makie.plot!(ax, object; kwargs...)
+        end
+        fig
+    end
+
     """
         Makie.plot(DS::AbstractDataSet, ::Val{:Default}, xpositions=xdata(DS))
     Plots 1D predictors vs data with error bars (if present).
@@ -281,57 +417,63 @@ module InformationGeometryMakieExt
         ttl    = string(name(DS))
 
         fig = Makie.Figure()
-        ax  = Makie.Axis(fig[1,1]; xlabel = xlabel, ylabel = ylabel, title = ttl, limits=(HyperCube(extrema(xdata(DS)); Padding)[1], nothing))
+        limits = ydim(DS) > Npoints(DS) ? (nothing, nothing) : (HyperCube(extrema(xdata(DS)); Padding)[1], nothing)
+        ax  = Makie.Axis(fig[1,1]; xlabel = xlabel, ylabel = ylabel, title = ttl, limits=limits)
         Makie.plot!(ax, DS, V, xpositions; kwargs...)
+        Makie.axislegend(ax; position=:rb)
         fig
     end
-    function Makie.plot!(ax, DS::AbstractDataSet, ::Val{:Default}, xpositions::AbstractVector{<:Number}=xdata(DS); ConfnumData::Real=1, xsig=xsigma(DS), ysig=ysigma(DS), palette_colors = Makie.wong_colors(), kwargs...)
+    function Makie.plot!(ax, DS::AbstractDataSet, ::Val{:Default}, xpositions::AbstractVector{<:Number}=xdata(DS); ConfnumData::Real=1, xsig=xsigma(DS), ysig=ysigma(DS), palette_colors = Makie.wong_colors(), color=nothing, label=nothing, kwargs...)
         @assert xdim(DS) == 1 "Use Val(:ManyPredictors) or Val(:IgnoreX) for xdim != 1"
+        colors = isnothing(color) ? palette_colors : [color]
 
         # compute sigmas
-        Σ_y  = ConfnumData .* (ysig isa AbstractVector ? ysig : sqrt.(Diagonal(ysig).diag))
-        Σ_x  = HasXerror(DS) ? ConfnumData .* (xsig isa AbstractVector ? xsig : sqrt.(Diagonal(xsig).diag)) : nothing
+        Σ_y  = ConfnumData .* plot_sigmas(ysig, ymask(DS))
+        Σ_x  = HasXerror(DS) ? ConfnumData .* plot_sigmas(xsig, xmask(DS)) : nothing
+        Xdata, Ydata = InformationGeometry.ReconstructDataMatrices(DS)
+        Xdata, Ydata = datamatrix(Xdata), datamatrix(Ydata)
+        InformationGeometry.HasMissingValues(DS) && (xpositions = vec(Xdata))
 
         if ydim(DS) == 1
             # single series
-            yvals = ydata(DS)
-            Makie.scatter!(ax, xpositions, yvals; label = "Data", color=palette_colors[1], kwargs...)
-            Makie.errorbars!(ax, xpositions, yvals, Σ_y; color=palette_colors[1], kwargs...)
+            yvals = vec(Ydata)
+            Makie.scatter!(ax, xpositions, yvals; label = isnothing(label) ? "Data" : label, color=colors[1], kwargs...)
+            Makie.errorbars!(ax, xpositions, yvals, Σ_y; color=colors[1])
             # errors
-            !isnothing(Σ_x) && Makie.errorbars!(ax, xpositions, yvals, Σ_x; direction=:x, color=palette_colors[1], kwargs...)
+            !isnothing(Σ_x) && Makie.errorbars!(ax, xpositions, yvals, Σ_x; direction=:x, color=colors[1])
         elseif ydim(DS) ≤ Npoints(DS)
             # one series per y-component
-            yvals = Unpack(Windup(ydata(DS), ydim(DS)))
+            yvals = Ydata
             yerrs = Unpack(Windup(Σ_y, ydim(DS)))
             for i in 1:ydim(DS)
                 Makie.scatter!(ax, xpositions, yvals[:, i];
-                        color = palette_colors[mod1(i, length(palette_colors))],
-                        label = "Data: $(ynames(DS)[i])", kwargs...)
-                Makie.errorbars!(ax, xpositions, yvals[:, i], yerrs[:, i]; color = palette_colors[mod1(i, length(palette_colors))], kwargs...)
-                !isnothing(Σ_x) && Makie.errorbars!(ax, xpositions, yvals[:, i], Σ_x; direction=:x, color = palette_colors[mod1(i, length(palette_colors))], kwargs...)
+                        color = colors[mod1(i, length(colors))],
+                        label = isnothing(label) ? "Data: $(ynames(DS)[i])" : label, kwargs...)
+                Makie.errorbars!(ax, xpositions, yvals[:, i], yerrs[:, i]; color = colors[mod1(i, length(colors))])
+                !isnothing(Σ_x) && Makie.errorbars!(ax, xpositions, yvals[:, i], Σ_x; direction=:x, color = colors[mod1(i, length(colors))])
             end
         else
             # one series per x-component (transposed)
-            yvals = Unpack(Windup(ydata(DS), ydim(DS)))
+            yvals = Ydata
             yerrs = Unpack(Windup(Σ_y, ydim(DS)))
             positions = length(xpositions) == ydim(DS) ? xpositions : (1:ydim(DS))
             for i in 1:length(xdata(DS))
                 lbl = "Data for $(xnames(DS)[1])=$(round(xdata(DS)[i]; sigdigits=3))"
                 Makie.scatter!(ax, positions, yvals[i, :];
-                        color = palette_colors[mod1(i, length(palette_colors))],
-                        label = lbl, kwargs...)
+                        color = colors[mod1(i, length(colors))],
+                        label = isnothing(label) ? lbl : label, kwargs...)
                 # no robust way to incorporate xpositions if different from xdata
-                Makie.errorbars!(ax, positions, yvals[i, :], yerrs[i, :]; color = palette_colors[mod1(i, length(palette_colors))], kwargs...)
+                Makie.errorbars!(ax, positions, yvals[i, :], yerrs[i, :]; color = colors[mod1(i, length(colors))])
             end
         end
 
-        Makie.axislegend(ax; position = :rb)
         return ax
     end
 
     # Composite datasets can have different observation positions per component.
     # Keep each component's coordinates and split optional model-level errors.
     function Makie.plot!(ax, DS::CompositeDataSet, V::Val{:Default}, xpositions::AbstractVector{<:Number}=xdata(DS); ConfnumData::Real=1, xsig=nothing, ysig=nothing, palette_colors=Makie.wong_colors(), kwargs...)
+        xpositions != xdata(DS) && @warn "Ignoring given xpositions for a CompositeDataSet; components have their own coordinates."
         xoffset = yoffset = 0
         for (i, component) in enumerate(Data(DS))
             nx, ny = length(xdata(component)), length(ydata(component))
@@ -344,6 +486,226 @@ module InformationGeometryMakieExt
         end
         return ax
     end
+
+    Makie.plot(DS::AbstractDataSet, mode::Symbol, args...; kwargs...) = Makie.plot(DS, Val(mode), args...; kwargs...)
+    function Makie.plot(DS::AbstractDataSet, ::Val{:Individual}, xpositions::AbstractVector{<:Number}=xdata(DS); kwargs...)
+        fig = Figure(size=PlotSizer(ydim(DS)))
+        for i in 1:ydim(DS)
+            component = SubDataSetComponent(DS, i)
+            ax = Axis(fig[cld(i, min(ydim(DS), 3)), mod1(i, min(ydim(DS), 3))];
+                      xlabel=xnames(component)[1], ylabel=ynames(component)[1])
+            positions = DS isa CompositeDataSet ? xdata(component) : xpositions
+            Makie.plot!(ax, component, Val(:Default), positions; kwargs...)
+        end
+        fig
+    end
+
+    Makie.plot(DM::InformationGeometry.AbstractNonConditionGrid, mode::Symbol, args...; kwargs...) = Makie.plot(DM, Val(mode), args...; kwargs...)
+    Makie.plot(DM::InformationGeometry.AbstractNonConditionGrid, mle::AbstractVector{<:Number}, mode::Symbol; kwargs...) = Makie.plot(DM, Val(mode), mle; kwargs...)
+    function Makie.plot(DM::InformationGeometry.AbstractNonConditionGrid, ::Val{:Individual},
+                        mle::AbstractVector{<:Number}=MLE(DM), xpositions::AbstractVector{<:Number}=xdata(DM);
+                        Confnum=1, ConfnumData::Real=1, PlotVariance::Bool=false, dof::Real=DOF(DM),
+                        Validation::Bool=false, Fisher=nothing, Inverter=pinv, verbose::Bool=false, kwargs...)
+        xdim(DM) == 1 || throw(ArgumentError("Individual model plots require one predictor."))
+        ds = Data(DM)
+        levels = Confnum isa Real ? [Confnum] : collect(Confnum)
+        F = isnothing(Fisher) && any(>(0), levels) ? FisherMetric(DM, mle) : Fisher
+        X = DomainSamples(extrema(xdata(DM)); N=401)
+        raw = InformationGeometry.EmbeddingMap(Val(true), Predictor(DM), InformationGeometry.GetOnlyModelParams(DM)(mle), X)
+        Y = reshape(raw, ydim(DM), :)'
+        bands = if !isnothing(F) && (PlotVariance || !NotPosDef(F))
+            [(level, VariancePropagation(DM, mle, icdfThreshold(dof, level) * Inverter(F);
+                                         Validation, Confnum=level, dof)(Windup(X, 1))) for level in levels if level > 0]
+        else
+            []
+        end
+        fig = Figure(size=PlotSizer(ydim(DM)))
+        nc = min(ydim(DM), 3)
+        ys = plot_sigmas(ysigma(DM, mle), ymask(ds))
+        for i in 1:ydim(DM)
+            component = SubDataSetComponent(ds, i)
+            ax = Axis(fig[cld(i, nc), mod1(i, nc)]; xlabel=xnames(DM)[1], ylabel=ynames(DM)[i])
+            positions = ds isa CompositeDataSet ? xdata(component) : xpositions
+            err = ds isa CompositeDataSet ? ys[sum(length(ydata(SubDataSetComponent(ds, j))) for j in 1:i-1; init=0) .+ (1:length(ydata(component)))] : ys[i:ydim(DM):end]
+            Makie.plot!(ax, component, Val(:Default), positions; ConfnumData, ysig=err, kwargs...)
+            lines!(ax, X, view(Y, :, i); color=:red, linewidth=2, label="Fit")
+            for (level, spread) in bands
+                s = ydim(DM) == 1 ? spread : [diag(v)[i] for v in spread]
+                band!(ax, X, view(Y, :, i) .- s, view(Y, :, i) .+ s;
+                      color=(:blue, 0.2), label="Linearized $(level)σ $(Validation ? "Validation" : "Conf.") Band")
+            end
+            axislegend(ax; position=:rb)
+        end
+        fig
+    end
+
+    """
+        Makie.plot(CG::AbstractConditionGrid, mle=MLE(CG); idxs, ConditionNames, Confnum=1, ...)
+
+    Plot selected conditions at their transformed joint parameters. Confidence
+    bands use the joint Fisher covariance propagated through each transformation.
+    """
+    function Makie.plot(CG::InformationGeometry.AbstractConditionGrid, mle::AbstractVector{<:Number}=MLE(CG);
+                        idxs=1:length(Conditions(CG)), ConditionNames=nothing, Confnum=1,
+                        dof=DOF(CG), Fisher=nothing, ADmode=Val(:ForwardDiff), Inverter=pinv, kwargs...)
+        names = InformationGeometry.ConditionNames(CG)
+        selected = if isnothing(ConditionNames)
+            idxs isa Integer ? [idxs] : collect(idxs)
+        else
+            requested = ConditionNames isa Symbol ? [ConditionNames] : collect(ConditionNames)
+            [something(findfirst(isequal(n), names), 0) for n in requested]
+        end
+        isempty(selected) && throw(ArgumentError("Select at least one condition."))
+        all(i -> 1 ≤ i ≤ length(names), selected) || throw(ArgumentError("Unknown condition index or name."))
+        levels = Confnum isa Real ? [Confnum] : collect(Confnum)
+        F = isnothing(Fisher) && any(>(0), levels) ? FisherMetric(CG, mle) : Fisher
+        !isnothing(F) && size(F) != (length(mle), length(mle)) && throw(DimensionMismatch("Fisher matrix has the wrong size"))
+        covariance = isnothing(F) ? nothing : pinv(F)
+        fig = Figure(size=PlotSizer(length(selected)))
+        fig[0, :] = Label(fig, string(name(CG)), fontsize=18)
+        nc = min(length(selected), 3)
+        for (j, i) in enumerate(selected)
+            dm = Conditions(CG)[i]
+            trafo = InformationGeometry.Trafos(CG)[i]
+            localF = if isnothing(F)
+                nothing
+            elseif trafo === identity
+                F
+            else
+                J = DerivableFunctionsBase._GetJac(ADmode)(trafo, mle)
+                Inverter(J * covariance * transpose(J))
+            end
+            ax = Axis(fig[cld(j, nc), mod1(j, nc)]; title=string(names[i]),
+                      xlabel=xnames(dm)[1], ylabel=ydim(dm) == 1 ? ynames(dm)[1] : "Observations")
+            Makie.plot!(ax, dm, trafo(mle); Confnum, dof, Fisher=localF, Inverter, kwargs...)
+            axislegend(ax; position=:rb)
+        end
+        fig
+    end
+
+    Makie.plot(R::MultistartResults, mode::Symbol=(isnothing(R.Meta) ? :Waterfall : :StochasticProfiles); kwargs...) = Makie.plot(R, Val(mode); kwargs...)
+    function Makie.plot(R::MultistartResults, ::Val{:Waterfall}; BiLog::Bool=true,
+                        Trafo::Function=(BiLog ? InformationGeometry.BiLog : identity),
+                        MaxValue::Real=InformationGeometry.BiExp(8), MaxInd=nothing,
+                        StepTol::Real=1e-3, ColorIterations::Bool=true, kwargs...)
+        MaxValue ≥ 0 || throw(ArgumentError("MaxValue must be nonnegative"))
+        finite = findall(isfinite, R.FinalObjectives)
+        isempty(finite) && throw(ArgumentError("No finite multistart results to plot."))
+        best = first(finite)
+        inds = [i for i in finite if abs(R.FinalObjectives[i] - R.FinalObjectives[best]) ≤ MaxValue]
+        if !isnothing(MaxInd)
+            1 ≤ MaxInd ≤ length(R) || throw(ArgumentError("MaxInd is out of range"))
+            filter!(i -> i ≤ MaxInd, inds)
+        end
+        isempty(inds) && throw(ArgumentError("No finite multistart results selected."))
+        fig = Figure()
+        ax = Axis(fig[1, 1]; xlabel="Run (sorted by cost function result)",
+                  ylabel=ApplyTrafoNames("Final Cost Value", Trafo), title="Waterfall plot $(length(inds))/$(length(R))")
+        for converged in (true, false)
+            group = filter(i -> R.Converged[i] == converged, inds)
+            isempty(group) && continue
+            colors = ColorIterations ? R.Iterations[group] : Makie.wong_colors()[1]
+            scatter!(ax, group, Trafo.(-R.FinalObjectives[group]); marker=converged ? :circle : :utriangle,
+                     color=colors, label=converged ? "Converged" : "Not converged", kwargs...)
+        end
+        initial = filter(i -> isfinite(R.InitialObjectives[i]), inds)
+        scatter!(ax, initial, Trafo.(-R.InitialObjectives[initial]); marker=:cross, color=:gray, label="Initials")
+        if StepTol > 0
+            for k in 1:length(inds)-1
+                abs(R.FinalObjectives[inds[k+1]] - R.FinalObjectives[inds[k]]) > StepTol &&
+                    vlines!(ax, [inds[k] + 0.5]; color=:gray, linestyle=:dash)
+            end
+        end
+        axislegend(ax)
+        fig
+    end
+
+    function Makie.plot(R::MultistartResults, ::Union{Val{:ParameterPlot},Val{:StepAnalysis}};
+                        BiLog::Bool=true, Trafo::Function=(BiLog ? InformationGeometry.BiLog : identity),
+                        MaxValue::Real=InformationGeometry.BiExp(8), StepTol::Real=1e-3,
+                        Nsteps::Int=5, Spacer::Real=2, pnames=InformationGeometry.pnames(R),
+                        st::Symbol=:dotplot, kwargs...)
+        StepTol > 0 || throw(ArgumentError("StepTol must be positive"))
+        Nsteps > 0 || throw(ArgumentError("Nsteps must be positive"))
+        length(pnames) == length(first(R.FinalPoints)) || throw(DimensionMismatch("Incorrect number of parameter names"))
+        st in (:dotplot, :boxplot, :violin) || throw(ArgumentError("st must be :dotplot, :boxplot or :violin"))
+        finite = findall(isfinite, R.FinalObjectives)
+        isempty(finite) && throw(ArgumentError("No finite multistart results to plot."))
+        inds = [i for i in finite if abs(R.FinalObjectives[i] - R.FinalObjectives[first(finite)]) ≤ MaxValue]
+        isempty(inds) && throw(ArgumentError("No finite multistart results selected."))
+        steps = Vector{Vector{Int}}([[first(inds)]])
+        for i in inds[2:end]
+            abs(R.FinalObjectives[i] - R.FinalObjectives[last(last(steps))]) > StepTol && push!(steps, Int[])
+            push!(last(steps), i)
+        end
+        resize!(steps, min(Nsteps, length(steps)))
+        base = collect(1:length(pnames)) .* (Spacer * length(steps))
+        fig = Figure()
+        ax = Axis(fig[1, 1]; xlabel="Parameter", ylabel=ApplyTrafoNames("Parameter Value", Trafo),
+                  xticks=(base .+ Spacer * (length(steps)-1) / 2, string.(pnames)))
+        plotter = st === :boxplot ? boxplot! : st === :violin ? violin! : scatter!
+        for (j, step) in enumerate(steps)
+            xs = repeat(base .+ Spacer * (j-1), length(step))
+            ys = Trafo.(reduce(vcat, R.FinalPoints[step]))
+            plotter(ax, xs, ys; color=Makie.wong_colors()[mod1(j, length(Makie.wong_colors()))], label="Step $j", kwargs...)
+        end
+        axislegend(ax)
+        fig
+    end
+
+    function Makie.plot(R::MultistartResults, ::Union{Val{:StochasticProfile},Val{:StochasticProfiles}};
+                        idxs=1:length(first(R.FinalPoints)), BiLog::Bool=true,
+                        Trafo::Function=(BiLog ? InformationGeometry.BiLog : identity),
+                        Nbins::Int=Int(ceil(clamp(length(R)^(1/length(first(R.FinalPoints))), 3, 100))),
+                        OffsetResults::Bool=false, OffsetResultsBy=nothing, kwargs...)
+        inds = idxs isa Integer ? [idxs] : collect(idxs)
+        isempty(inds) && throw(ArgumentError("Select at least one parameter."))
+        Nbins > 0 || throw(ArgumentError("Nbins must be positive."))
+        all(i -> 1 ≤ i ≤ length(first(R.FinalPoints)), inds) || throw(ArgumentError("Parameter index out of range."))
+        finite = findall(isfinite, R.FinalObjectives)
+        isempty(finite) && throw(ArgumentError("No finite multistart results to plot."))
+        fig = Figure(size=PlotSizer(length(inds)))
+        nc = min(length(inds), 3)
+        for (j, i) in enumerate(inds)
+            ax = Axis(fig[cld(j, nc), mod1(j, nc)]; xlabel=pnames(R)[i], ylabel=ApplyTrafoNames("-2 Log-Likelihood", Trafo))
+            values = getindex.(R.FinalPoints[finite], i)
+            lo, hi = extrema(values)
+            edges = lo == hi ? [lo - 0.5, hi + 0.5] : collect(range(lo, hi; length=Nbins+1))
+            bins = [Float64[] for _ in 1:length(edges)-1]
+            for (x, obj) in zip(values, R.FinalObjectives[finite])
+                push!(bins[clamp(searchsortedlast(edges, x), 1, length(bins))], obj)
+            end
+            occupied = findall(!isempty, bins)
+            offset = OffsetResults ? (isnothing(OffsetResultsBy) ? maximum(R.FinalObjectives[finite]) : OffsetResultsBy) : 0
+            centers = [(edges[k] + edges[k+1]) / 2 for k in occupied]
+            profile = [Trafo(-2 * (maximum(bins[k]) - offset)) for k in occupied]
+            scatter!(ax, centers, profile; kwargs...)
+        end
+        fig
+    end
+
+    function Makie.plot(R::MultistartResults, ::Val{:SubspaceProjection}; idxs=nothing,
+                        BiLog::Bool=true, Trafo::Function=(BiLog ? InformationGeometry.BiLog : identity), kwargs...)
+        n = length(first(R.FinalPoints))
+        combos = isnothing(idxs) ? [[i, j] for i in 1:n-1 for j in i+1:n] : [collect(idxs)]
+        isempty(combos) && throw(ArgumentError("At least two parameters are required."))
+        all(c -> 2 ≤ length(c) ≤ 3 && allunique(c) && all(i -> 1 ≤ i ≤ n, c), combos) ||
+            throw(ArgumentError("Select two or three distinct parameter indices."))
+        finite = findall(isfinite, R.FinalObjectives)
+        isempty(finite) && throw(ArgumentError("No finite multistart results to plot."))
+        fig = Figure(size=PlotSizer(length(combos)))
+        nc = min(length(combos), 3)
+        for (j, c) in enumerate(combos)
+            names = pnames(R)[c]
+            ax = length(c) == 2 ? Axis(fig[cld(j, nc), mod1(j, nc)]; xlabel=names[1], ylabel=names[2]) :
+                Axis3(fig[cld(j, nc), mod1(j, nc)]; xlabel=names[1], ylabel=names[2], zlabel=names[3])
+            coords = [getindex.(R.FinalPoints[finite], i) for i in c]
+            scatter!(ax, coords...; color=Trafo.(R.FinalObjectives[finite]), colormap=:viridis, kwargs...)
+        end
+        fig
+    end
+
+    Makie.plot(DM::InformationGeometry.AbstractNonConditionGrid, R::MultistartResults; kwargs...) = Makie.plot(DM, MLE(R); kwargs...)
 
     """
         Makie.plot(DS::AbstractDataSet, ::Val{:ManyPredictors}; rectangular = (xdim(DS) ≤ 10))
@@ -358,9 +720,11 @@ module InformationGeometryMakieExt
 
         # error magnitudes
         ysig = ysigma(DS)
-        Σ_y  = ConfnumData .* (ysig isa AbstractVector ? ysig : sqrt.(Diagonal(ysig).diag))
+        Σ_y  = ConfnumData .* plot_sigmas(ysig, ymask(DS))
         xsig = xsigma(DS)
-        Σ_x  = HasXerror(DS) ? ConfnumData .* (xsig isa AbstractVector ? xsig : sqrt.(Diagonal(xsig).diag)) : nothing
+        Σ_x  = HasXerror(DS) ? ConfnumData .* plot_sigmas(xsig, xmask(DS)) : nothing
+        Xdata, Ydata = InformationGeometry.ReconstructDataMatrices(DS)
+        Xdata, Ydata = datamatrix(Xdata), datamatrix(Ydata)
 
         # helper to place axes
         function place_axis(fig, idx, totalrows, totalcols)
@@ -377,8 +741,8 @@ module InformationGeometryMakieExt
                 for i in 1:xdim(DS)
                     ax = Makie.Axis(fig[j, i]; xlabel = xnames(DS)[i], ylabel = ynames(DS)[j])
                     # data
-                    xvals = getindex.(WoundX(DS), i)
-                    yvals = getindex.(WoundY(DS), j)
+                    xvals = view(Xdata, :, i)
+                    yvals = view(Ydata, :, j)
                     Makie.scatter!(ax, xvals, yvals; color = :black, label = "Data")
                     # errors
                     yerr = getindex.(Windup(Σ_y, ydim(DS)), j)
@@ -399,8 +763,8 @@ module InformationGeometryMakieExt
             for j in 1:ydim(DS)
                 for i in 1:xdim(DS)
                     ax = Makie.Axis(grid[idx, 1]; xlabel = xnames(DS)[i], ylabel = ynames(DS)[j])
-                    xvals = getindex.(WoundX(DS), i)
-                    yvals = getindex.(WoundY(DS), j)
+                    xvals = view(Xdata, :, i)
+                    yvals = view(Ydata, :, j)
                     Makie.scatter!(ax, xvals, yvals; color = :black, label = "Data")
                     yerr = getindex.(Windup(Σ_y, ydim(DS)), j)
                     if isnothing(Σ_x)
@@ -429,14 +793,15 @@ module InformationGeometryMakieExt
 
         # y-error magnitudes
         ysig = ysigma(DS)
-        Σ_y  = ConfnumData .* (ysig isa AbstractVector ? ysig : sqrt.(Diagonal(ysig).diag))
+        Σ_y  = ConfnumData .* plot_sigmas(ysig, ymask(DS))
+        Ydata = datamatrix(InformationGeometry.ReconstructDataMatrices(DS)[2])
 
         palette_colors = Makie.wong_colors()
 
         if collapse
             ax = Makie.Axis(fig[1, 1]; xlabel = "Data Point Index", ylabel = "Observations")
             for j in 1:ydim(DS)
-                yvals = getindex.(WoundY(DS), j)
+                yvals = view(Ydata, :, j)
                 yerr  = getindex.(Windup(Σ_y, ydim(DS)), j)
                 xvals = 1:length(yvals)
                 Makie.scatter!(ax, xvals, yvals;
@@ -452,7 +817,7 @@ module InformationGeometryMakieExt
                 ax = Makie.Axis(grid[j, 1];
                         xlabel = "Data Point Index",
                         ylabel = ynames(DS)[j])
-                yvals = getindex.(WoundY(DS), j)
+                yvals = view(Ydata, :, j)
                 yerr  = getindex.(Windup(Σ_y, ydim(DS)), j)
                 xvals = 1:length(yvals)
                 Makie.scatter!(ax, xvals, yvals; color = :black, label = "Data")
@@ -466,10 +831,10 @@ module InformationGeometryMakieExt
                                 xlabel="", ylabel="", title="", kwargs...)
     Creates Makie streamplot for 2D vector field.
     """
-    function InformationGeometry.Plot2DVFMakie(V::Function, C::HyperCube; N::Int=32, fig=nothing, ax=nothing, colormap=:viridis, arrow_size::Real=11,
+    function InformationGeometry.Plot2DVFMakie(V::Function, C::HyperCube; N::Int=32, fig=nothing, ax=nothing, colormap=:viridis, arrow_size=Makie.automatic,
                                 xlabel="", ylabel="", title="", kwargs...)
         @assert length(C) == length(V(Center(C))) == 2
-        Intervals(C::HyperCube) = [(C.L[i])..(C.U[i]) for i in eachindex(C)]
+        Intervals(C::HyperCube) = [Makie.ClosedInterval(C.L[i], C.U[i]) for i in eachindex(C)]
         Vcomp(x) = Makie.Point2f(V(Vector(x)))
         if fig === nothing
             fig = Figure()
@@ -477,7 +842,7 @@ module InformationGeometryMakieExt
         if ax === nothing
             ax = Makie.Axis(fig[1,1]; xlabel, ylabel, title)
         end
-        Makie.streamplot!(ax, Vcomp, Intervals(C)...; colormap, gridsize=(N,N,N), arrow_size, kwargs...)
+        Makie.streamplot!(ax, Vcomp, Intervals(C)...; colormap, gridsize=(N,N), arrow_size, kwargs...)
         fig
     end
 end # module
