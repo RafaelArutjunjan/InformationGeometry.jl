@@ -11,8 +11,11 @@ module InformationGeometryMakieExt
         adapted_aog_theme(; fonts=[Makie.to_font("Fira Sans-Medium"), Makie.to_font("Fira Sans-Light")])
     Use via `Makie.set_theme!(; InformationGeometry.adapted_aog_theme()...)`
     """
-    function InformationGeometry.adapted_aog_theme(; fonts = [Makie.to_font("Fira Sans-Medium"), Makie.to_font("Fira Sans-Light")],
-                        mediumfont = first(fonts), lightfont = last(fonts))
+    function InformationGeometry.adapted_aog_theme(; fonts = [Makie.to_font("Fira Sans-SemiBold"), Makie.to_font("Fira Sans-Medium"), Makie.to_font("Fira Sans-Light")],
+                        boldfont = first(fonts), mediumfont = fonts[2], lightfont = last(fonts),
+                        xgridvisible = true, ygridvisible = true, zgridvisible = false,
+                        color = Makie.wong_colors(), patchcolor = color,
+                        )
         marker = :circle
 
         colormap = :batlow
@@ -21,8 +24,7 @@ module InformationGeometryMakieExt
         patchcolor = :gray25
 
         palette = (
-            color = Makie.wong_colors(),
-            patchcolor = Makie.wong_colors(),
+            color, patchcolor,
             marker = [:circle, :utriangle, :cross, :rect, :diamond, :dtriangle, :pentagon, :xcross],
             linestyle = [:solid, :dash, :dot, :dashdot, :dashdotdot],
             side = [:left, :right],
@@ -35,28 +37,31 @@ module InformationGeometryMakieExt
         Violin = (mediancolor = :white,)
 
         Axis = (
-            xgridvisible = false, ygridvisible = false,
+            xgridvisible, ygridvisible,
             # topspinevisible = true, rightspinevisible = true, 
             topspinecolor = :darkgray,  rightspinecolor = :darkgray, bottomspinecolor = :darkgray, leftspinecolor = :darkgray, 
             xtickcolor = :darkgray, ytickcolor = :darkgray, xminortickcolor = :darkgray, yminortickcolor = :darkgray,
-            xticklabelfont = lightfont, yticklabelfont = lightfont, xlabelfont = mediumfont, ylabelfont = mediumfont, titlefont = mediumfont,
+            xticklabelfont = lightfont, yticklabelfont = lightfont, 
+            xlabelfont = mediumfont, ylabelfont = mediumfont, 
+            titlefont = boldfont,
         )
         Axis3 = (
             protrusions = 55, # to include label on z axis, should be fixed in Makie
-            xgridvisible = false, ygridvisible = false, zgridvisible = false,
+            xgridvisible, ygridvisible, zgridvisible,
             xspinecolor_1 = :darkgray, yspinecolor_1 = :darkgray, zspinecolor_1 = :darkgray, 
             xspinecolor_2 = :transparent, yspinecolor_2 = :transparent, zspinecolor_2 = :transparent, 
             xspinecolor_3 = :transparent, yspinecolor_3 = :transparent, zspinecolor_3 = :transparent,
             xtickcolor = :darkgray, ytickcolor = :darkgray, ztickcolor = :darkgray,
             xticklabelfont = lightfont, yticklabelfont = lightfont, zticklabelfont = lightfont, 
-            xlabelfont = mediumfont, ylabelfont = mediumfont, zlabelfont = mediumfont, titlefont = mediumfont,
+            xlabelfont = mediumfont, ylabelfont = mediumfont, zlabelfont = mediumfont, 
+            titlefont = boldfont,
         )
         Legend = (
             framevisible = false,
             gridshalign = :left,
             padding = (0.0f0, 0.0f0, 0.0f0, 0.0f0),
             labelfont = lightfont,
-            titlefont = mediumfont,
+            titlefont = boldfont,
         )
         Colorbar = (
             flip_vertical_label = true,
@@ -66,7 +71,7 @@ module InformationGeometryMakieExt
         )
         return (;
             joinstyle=:round,
-            fonts = (; regular = lightfont, bold = mediumfont), 
+            fonts = (; regular = lightfont, bold = boldfont), 
             marker, colormap, linecolor, markercolor, patchcolor, palette, BoxPlot, Scatter, Violin, Axis, Axis3, Legend, Colorbar,
         )
     end
