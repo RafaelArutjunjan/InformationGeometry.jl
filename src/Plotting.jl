@@ -2,7 +2,7 @@
 
 # RecipesBase.@recipe f(DM::AbstractDataModel) = DM, MLE(DM)
 RecipesBase.@recipe function f(DM::AbstractDataModel, mle::AbstractVector{<:Number}=MLE(DM), xpositions::AbstractVector{<:Number}=xdata(DM); Confnum=1.0, ConfnumData=1, PlotVariance=false, dof=DOF(DM), Validation=false, Fisher=nothing, 
-                    Inverter=pinv, verbose=false)
+                    Inverter=pinv, verbose=false, xpred::AbstractVector=(ydim(DM) ≤ Npoints(DM)) ? DomainSamples(extrema(xdata(DM)); N=401) : xpositions)
     (xdim(DM) != 1 && Npoints(DM) > 1) && throw("Not programmed for plotting xdim != 1 yet.")
     xguide -->              (ydim(DM) > Npoints(DM) ? "Positions" : xnames(DM)[1])
     yguide -->              (ydim(DM) == 1 ? ynames(DM)[1] : "Observations")
@@ -29,7 +29,7 @@ RecipesBase.@recipe function f(DM::AbstractDataModel, mle::AbstractVector{<:Numb
         Data(DM), xpositions
     end
     markeralpha :=      0.
-    X = ydim(DM) ≤ Npoints(DM) ? DomainSamples(extrema(xdata(DM)); N=401) : xdata(DM)
+    X = xpred
     Y = predictedY(DM, mle, X)
     @series begin
         linewidth -->       2
@@ -179,7 +179,7 @@ end
 RecipesBase.@recipe f(DM::AbstractDataModel, S::Symbol, mle=MLE(DM)) = DM, Val(S), mle
 RecipesBase.@recipe f(DM::AbstractDataModel, mle::AbstractVector{<:Number}, S::Symbol) = DM, Val(S), mle
 RecipesBase.@recipe function f(DM::AbstractDataModel, V::Val{:Individual}, mle::AbstractVector{<:Number}=MLE(DM), xpositions::AbstractVector{<:Number}=xdata(DM); Confnum=1, ConfnumData=1, PlotVariance=false, dof=DOF(DM), Validation=false, Fisher=nothing, 
-                    Inverter=pinv, verbose=false)
+                    Inverter=pinv, verbose=false, xpred::AbstractVector=(ydim(DM) ≤ Npoints(DM)) ? DomainSamples(extrema(xdata(DM)); N=401) : xpositions)
     @series begin
         # Preserve the scale through the dataset's per-observable recipes.
         ConfnumData := ConfnumData
@@ -196,7 +196,7 @@ RecipesBase.@recipe function f(DM::AbstractDataModel, V::Val{:Individual}, mle::
         end
         Data(DM), V, xpositions
     end
-    X = xpositions == xdata(DM) ? range(XCube(DM)[1]...; length=500) : xpositions
+    X = xpred
     # Evaluate all observables on the dense plotting grid, rather than applying
     # a CompositeDataSet's observation-only masking to that grid.
     Ypred = UnpackWindup(EmbeddingMap(Val(true), Predictor(DM), GetOnlyModelParams(DM)(mle), X), ydim(DM))

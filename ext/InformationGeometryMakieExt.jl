@@ -259,7 +259,7 @@ module InformationGeometryMakieExt
     end
 
     function Makie.plot!(ax::Axis, DM::InformationGeometry.AbstractNonConditionGrid, mle::AbstractVector{<:Number}=MLE(DM), xpositions::AbstractVector{<:Number}=xdata(DM); Confnum=1.0, ConfnumData::Real=1, PlotVariance::Bool=false,
-                         dof::Real=DOF(DM), Validation::Bool=false, Fisher=nothing, Inverter=pinv, verbose::Bool=false,
+                         dof::Real=DOF(DM), Validation::Bool=false, Fisher=nothing, Inverter=pinv, verbose::Bool=false, xpred::AbstractVector=(ydim(DM) ≤ Npoints(DM)) ? DomainSamples(extrema(xdata(DM)); N=401) : xpositions,
                          color=nothing, palette_colors=Makie.wong_colors(), kwargs...)
         (xdim(DM) != 1 && Npoints(DM) > 1) && throw(ArgumentError("Plotting a model requires one predictor."))
 
@@ -275,7 +275,7 @@ module InformationGeometryMakieExt
                         ysig=ysigma(DM, mle), palette_colors, color, kwargs...)
         end
 
-        X = (ydim(DM) ≤ Npoints(DM)) ? DomainSamples(extrema(xdata(DM)); N=401) : xdata(DM)
+        X = xpred
         Y = InformationGeometry.predictedY(DM, mle, X)
 
         # Prepare line labels + colors
@@ -511,13 +511,14 @@ module InformationGeometryMakieExt
                         mle::AbstractVector{<:Number}=MLE(DM), xpositions::AbstractVector{<:Number}=xdata(DM);
                         Confnum=1, ConfnumData::Real=1, PlotVariance::Bool=false, dof::Real=DOF(DM),
                         Validation::Bool=false, Fisher=nothing, Inverter=pinv, verbose::Bool=false,
+                        xpred::AbstractVector=(ydim(DM) ≤ Npoints(DM)) ? DomainSamples(extrema(xdata(DM)); N=401) : xpositions,
                         color=nothing, palette_colors=Makie.wong_colors(), kwargs...)
         xdim(DM) == 1 || throw(ArgumentError("Individual model plots require one predictor."))
         colors = isnothing(color) ? palette_colors : [color]
         ds = Data(DM)
         levels = Confnum isa Real ? [Confnum] : collect(Confnum)
         F = isnothing(Fisher) && any(>(0), levels) ? FisherMetric(DM, mle) : Fisher
-        X = DomainSamples(extrema(xdata(DM)); N=401)
+        X = xpred
         raw = InformationGeometry.EmbeddingMap(Val(true), Predictor(DM), InformationGeometry.GetOnlyModelParams(DM)(mle), X)
         Y = reshape(raw, ydim(DM), :)'
         bands = if !isnothing(F) && (PlotVariance || !NotPosDef(F))
