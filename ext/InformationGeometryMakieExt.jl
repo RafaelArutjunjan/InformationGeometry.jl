@@ -294,6 +294,12 @@ module InformationGeometryMakieExt
     datamatrix(x::AbstractMatrix) = x
     datamatrix(x::AbstractVector) = Unpack(x)
 
+    # Scene inherits the theme's `textcolor` (which Axis also uses as the default label color)
+    function fit_color(c, ax::Axis, text_fraction::Real=0.2)
+        theme = ax.blockscene.theme
+        (1 - text_fraction) * Makie.to_color(c) + text_fraction * (haskey(theme, :textcolor) ? Makie.to_color(Makie.to_value(theme[:textcolor])) : Makie.to_color(ax.xlabelcolor[]))
+    end
+
     """
         Makie.plot(DM::AbstractDataModel, mle, xpositions; Confnum=1.0, ConfnumData=1, PlotVariance=false, dof=DOF(DM), Validation=false)
     Inner method: builds a Makie Figure and Axis, plots the data (with errors
@@ -344,14 +350,14 @@ module InformationGeometryMakieExt
         # ------------------------------------------------------------------
         if ydim(DM) == 1
             lbl = "Fit" * (isnothing(RSEs) ? "" : " with RSE≈$(round(RSEs[1]; sigdigits=3))")
-            Makie.lines!(ax, X, Y; color = colors[1], linewidth = 2, linestyle = :solid, label = latexstringFromSymbol(lbl))
+            Makie.lines!(ax, X, Y; color = fit_color(colors[1], ax), linewidth = 2, linestyle = :solid, label = latexstringFromSymbol(lbl))
         elseif ydim(DM) ≤ Npoints(DM)
             # One series per y-component
             for i in 1:ydim(DM)
                 lbl = ynames(DM)[i] * " Fit" *
                     (isnothing(RSEs) ? "" : " with RSE≈$(round(RSEs[i]; sigdigits=3))")
                 Makie.lines!(ax, X, view(Y, :, i);
-                    color     = colors[mod1(i, length(colors))],
+                    color     = fit_color(colors[mod1(i, length(colors))], ax),
                     linewidth = 2,
                     linestyle = :solid,
                     label     = latexstringFromSymbol(lbl))
@@ -362,7 +368,7 @@ module InformationGeometryMakieExt
             for (i, xval) in enumerate(xdata(DM))
                 lbl = "Fit for $(xnames(DM)[1])=$(round(xval; sigdigits=3))"
                 Makie.lines!(ax, positions, view(Y, :, i);
-                    color     = colors[mod1(i, length(colors))],
+                    color     = fit_color(colors[mod1(i, length(colors))], ax),
                     linewidth = 2,
                     linestyle = :solid,
                     label     = latexstringFromSymbol(lbl))
@@ -383,9 +389,10 @@ module InformationGeometryMakieExt
                             dof        = dof
                         )(Windup(X, xdim(DM)))
 
-                        Makie.band!(ax, X, Y .- SqrtVar, Y .+ SqrtVar;
+                        band_plot = Makie.band!(ax, X, Y .- SqrtVar, Y .+ SqrtVar;
                             color = (colors[1], 0.25),
                             label = "Linearized $(Conf)σ $((Validation ? "Validation" : "Conf.")) Band")
+                        Makie.translate!(band_plot, 0, 0, -1)
                     else
                         SqrtVar = VariancePropagation(
                             DM, mle,
@@ -401,10 +408,11 @@ module InformationGeometryMakieExt
                             clr = colors[mod1(i, length(colors))]
                             center = view(Y, :, i)
                             spread = transposed ? SqrtVar[i] : getindex.(SqrtVar, i)
-                            Makie.band!(ax, transposed ? positions : X,
+                            band_plot = Makie.band!(ax, transposed ? positions : X,
                                 center .- spread, center .+ spread;
                                 color = (clr, 0.25),
                                 label = "Linearized $(Conf)σ $((Validation ? "Validation" : "Conf.")) Band")
+                            Makie.translate!(band_plot, 0, 0, -1)
                         end
                     end
                 end
@@ -593,11 +601,12 @@ module InformationGeometryMakieExt
             positions = ds isa CompositeDataSet ? xdata(component) : xpositions
             err = ds isa CompositeDataSet ? ys[sum(length(ydata(SubDataSetComponent(ds, j))) for j in 1:i-1; init=0) .+ (1:length(ydata(component)))] : ys[i:ydim(DM):end]
             Makie.plot!(ax, component, Val(:Default), positions; ConfnumData, ysig=err, color=colors[1], kwargs...)
-            lines!(ax, X, view(Y, :, i); color=colors[1], linewidth=2, label="Fit")
+            lines!(ax, X, view(Y, :, i); color=fit_color(colors[1], ax), linewidth=2, label="Fit")
             for (level, spread) in bands
                 s = ydim(DM) == 1 ? spread : [diag(v)[i] for v in spread]
-                band!(ax, X, view(Y, :, i) .- s, view(Y, :, i) .+ s;
+                band_plot = band!(ax, X, view(Y, :, i) .- s, view(Y, :, i) .+ s;
                       color=(colors[1], 0.25), label="Linearized $(level)σ $(Validation ? "Validation" : "Conf.") Band")
+                Makie.translate!(band_plot, 0, 0, -1)
             end
             axislegend(ax; position=:rb)
         end
