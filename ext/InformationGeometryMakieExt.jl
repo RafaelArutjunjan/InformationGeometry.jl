@@ -12,15 +12,16 @@ module InformationGeometryMakieExt
     Use via `Makie.set_theme!(; InformationGeometry.adapted_aog_theme()...)`
     """
     function InformationGeometry.adapted_aog_theme(; fonts = [Makie.to_font("Fira Sans-Medium"), Makie.to_font("Fira Sans-Regular"), Makie.to_font("Fira Sans-Light")],
-                        boldfont = first(fonts), mediumfont = fonts[2], lightfont = last(fonts), legendfontsize = 12, # default size otherwise is 14
+                        boldfont = first(fonts), mediumfont = fonts[2], lightfont = last(fonts), legendbackgroundalpha = 0.5, legendfontsize = 12, # default size otherwise is 14
                         xgridvisible = true, ygridvisible = true, zgridvisible = false,
                         color = Makie.wong_colors(), colormap = Makie.Reverse(:deep), marker = :circle,
                         backgroundcolor = :white, textcolor = :black, 
-                        ticklabelcolor = 0.75 * Makie.to_color(textcolor) + (1 - 0.75) * Makie.to_color(backgroundcolor), 
+                        ticklabelcolor = 0.85 * Makie.to_color(textcolor) + (1 - 0.75) * Makie.to_color(backgroundcolor), 
                         linecolor = 0.25 * Makie.to_color(textcolor) + (1 - 0.25) * Makie.to_color(backgroundcolor), 
                         markercolor = linecolor, patchcolor = linecolor,
                         framecolor = 0.333 * Makie.to_color(textcolor) + (1 - 0.333) * Makie.to_color(backgroundcolor),
                         gridcolor = 0.1 * Makie.to_color(textcolor) + (1 - 0.1) * Makie.to_color(backgroundcolor),
+                        size = (600,450), # Makie default
                         )
         palette = (
             color, patchcolor=color,
@@ -56,12 +57,13 @@ module InformationGeometryMakieExt
             titlefont = boldfont, titlecolor = textcolor, backgroundcolor,
         )
         Legend = (
-            framevisible = false,
+            framevisible = true, # also enables the background rectangle
+            framewidth = 0,
             gridshalign = :left,
-            padding = (0.0f0, 0.0f0, 0.0f0, 0.0f0),
+            padding = (2.0f0, 2.0f0, 2.0f0, 2.0f0),
             labelfont = lightfont, labelcolor = textcolor, labelsize = legendfontsize,
             titlefont = boldfont, titlecolor = textcolor, titlesize = legendfontsize,
-            backgroundcolor, framecolor,
+            backgroundcolor = Makie.to_color((Makie.to_color(backgroundcolor), legendbackgroundalpha)), framecolor,
         )
         Colorbar = (
             flip_vertical_label = true,
@@ -70,7 +72,7 @@ module InformationGeometryMakieExt
             labelfont = mediumfont, labelcolor = textcolor,
         )
         return (;
-            joinstyle=:round, backgroundcolor, textcolor,
+            joinstyle=:round, backgroundcolor, textcolor, size,
             fonts = (; regular = lightfont, bold = boldfont), 
             marker, colormap, linecolor, markercolor, patchcolor, palette, BoxPlot, Scatter, Violin, Axis, Axis3, Legend, Colorbar,
         )
