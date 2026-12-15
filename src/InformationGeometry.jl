@@ -132,6 +132,13 @@ const BoolArray = Union{BitArray,AbstractArray{<:Bool}}
 const BoolVector = Union{BitVector,AbstractVector{<:Bool}}
 const StringOrSymb = Union{Symbol, <:AbstractString}
 
+"""
+    latexstringFromSymbol(x::Union{<:AbstractString,Symbol}) -> AbstractString
+When LaTeXStrings.jl is loaded, this method to convert symbols or strings containing `\$...\$` math delimiters into `LaTeXString`s for printing.
+"""
+latexstringFromSymbol(x) = string(x)
+export latexstringFromSymbol
+
 const DiagonalType = Union{LinearAlgebra.Diagonal, FillArrays.Eye}
 
 function BiLog end
