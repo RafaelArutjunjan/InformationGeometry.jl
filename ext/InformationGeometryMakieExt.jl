@@ -11,20 +11,19 @@ module InformationGeometryMakieExt
         adapted_aog_theme(; fonts=[Makie.to_font("Fira Sans-Medium"), Makie.to_font("Fira Sans-Light")])
     Use via `Makie.set_theme!(; InformationGeometry.adapted_aog_theme()...)`
     """
-    function InformationGeometry.adapted_aog_theme(; fonts = [Makie.to_font("Fira Sans-SemiBold"), Makie.to_font("Fira Sans-Medium"), Makie.to_font("Fira Sans-Light")],
+    function InformationGeometry.adapted_aog_theme(; fonts = [Makie.to_font("Fira Sans-Medium"), Makie.to_font("Fira Sans-Regular"), Makie.to_font("Fira Sans-Light")],
                         boldfont = first(fonts), mediumfont = fonts[2], lightfont = last(fonts),
                         xgridvisible = true, ygridvisible = true, zgridvisible = false,
-                        color = Makie.wong_colors(), patchcolor = color,
+                        color = Makie.wong_colors(), colormap = :batlow, marker = :circle,
+                        backgroundcolor = :white, textcolor = :black, 
+                        ticklabelcolor = 0.75 * Makie.to_color(textcolor) + (1 - 0.75) * Makie.to_color(backgroundcolor), 
+                        linecolor = 0.25 * Makie.to_color(textcolor) + (1 - 0.25) * Makie.to_color(backgroundcolor), 
+                        markercolor = linecolor, patchcolor = linecolor,
+                        framecolor = 0.333 * Makie.to_color(textcolor) + (1 - 0.333) * Makie.to_color(backgroundcolor),
+                        gridcolor = 0.1 * Makie.to_color(textcolor) + (1 - 0.1) * Makie.to_color(backgroundcolor),
                         )
-        marker = :circle
-
-        colormap = :batlow
-        linecolor = :gray25
-        markercolor = :gray25
-        patchcolor = :gray25
-
         palette = (
-            color, patchcolor,
+            color, patchcolor=color,
             marker = [:circle, :utriangle, :cross, :rect, :diamond, :dtriangle, :pentagon, :xcross],
             linestyle = [:solid, :dash, :dot, :dashdot, :dashdotdot],
             side = [:left, :right],
@@ -32,45 +31,46 @@ module InformationGeometryMakieExt
         # setting marker here is a temporary hack
         # it should either respect `marker = :circle` globally
         # or `:circle` and `Circle` should have the same size
-        BoxPlot = (mediancolor = :white, marker = :circle)
-        Scatter = (marker = :circle,)
-        Violin = (mediancolor = :white,)
+        BoxPlot = (mediancolor = backgroundcolor, marker)
+        Scatter = (marker = marker,)
+        Violin = (mediancolor = backgroundcolor,)
 
         Axis = (
-            xgridvisible, ygridvisible,
+            xgridvisible, ygridvisible, xgridcolor = gridcolor, ygridcolor = gridcolor,
             # topspinevisible = true, rightspinevisible = true, 
-            topspinecolor = :darkgray,  rightspinecolor = :darkgray, bottomspinecolor = :darkgray, leftspinecolor = :darkgray, 
-            xtickcolor = :darkgray, ytickcolor = :darkgray, xminortickcolor = :darkgray, yminortickcolor = :darkgray,
-            xticklabelfont = lightfont, yticklabelfont = lightfont, 
-            xlabelfont = mediumfont, ylabelfont = mediumfont, 
-            titlefont = boldfont,
+            topspinecolor = framecolor,  rightspinecolor = framecolor, bottomspinecolor = framecolor, leftspinecolor = framecolor,
+            xtickcolor = framecolor, ytickcolor = framecolor, xminortickcolor = framecolor, yminortickcolor = framecolor,
+            xticklabelfont = lightfont, yticklabelfont = lightfont, xticklabelcolor = ticklabelcolor, yticklabelcolor = ticklabelcolor, 
+            xlabelfont = mediumfont, ylabelfont = mediumfont, xlabelcolor = textcolor, ylabelcolor = textcolor,
+            titlefont = boldfont, titlecolor = textcolor, backgroundcolor,
         )
         Axis3 = (
             protrusions = 55, # to include label on z axis, should be fixed in Makie
             xgridvisible, ygridvisible, zgridvisible,
-            xspinecolor_1 = :darkgray, yspinecolor_1 = :darkgray, zspinecolor_1 = :darkgray, 
+            xspinecolor_1 = framecolor, yspinecolor_1 = framecolor, zspinecolor_1 = framecolor, 
             xspinecolor_2 = :transparent, yspinecolor_2 = :transparent, zspinecolor_2 = :transparent, 
             xspinecolor_3 = :transparent, yspinecolor_3 = :transparent, zspinecolor_3 = :transparent,
-            xtickcolor = :darkgray, ytickcolor = :darkgray, ztickcolor = :darkgray,
-            xticklabelfont = lightfont, yticklabelfont = lightfont, zticklabelfont = lightfont, 
-            xlabelfont = mediumfont, ylabelfont = mediumfont, zlabelfont = mediumfont, 
-            titlefont = boldfont,
+            xtickcolor = framecolor, ytickcolor = framecolor, ztickcolor = framecolor,
+            xticklabelfont = lightfont, yticklabelfont = lightfont, zticklabelfont = lightfont, xticklabelcolor = ticklabelcolor, yticklabelcolor = ticklabelcolor, zticklabelcolor = ticklabelcolor, 
+            xlabelfont = mediumfont, ylabelfont = mediumfont, zlabelfont = mediumfont, xlabelcolor = textcolor, ylabelcolor = textcolor, zlabelcolor = textcolor, 
+            titlefont = boldfont, titlecolor = textcolor, backgroundcolor,
         )
         Legend = (
             framevisible = false,
             gridshalign = :left,
             padding = (0.0f0, 0.0f0, 0.0f0, 0.0f0),
-            labelfont = lightfont,
-            titlefont = boldfont,
+            labelfont = lightfont, labelcolor = textcolor, 
+            titlefont = boldfont, titlecolor = textcolor, 
+            backgroundcolor, framecolor,
         )
         Colorbar = (
             flip_vertical_label = true,
             spinewidth = 0,
-            ticklabelfont = lightfont,
-            labelfont = mediumfont,
+            ticklabelfont = lightfont, ticklabelcolor = ticklabelcolor,
+            labelfont = mediumfont, labelcolor = textcolor,
         )
         return (;
-            joinstyle=:round,
+            joinstyle=:round, backgroundcolor, textcolor,
             fonts = (; regular = lightfont, bold = boldfont), 
             marker, colormap, linecolor, markercolor, patchcolor, palette, BoxPlot, Scatter, Violin, Axis, Axis3, Legend, Colorbar,
         )
