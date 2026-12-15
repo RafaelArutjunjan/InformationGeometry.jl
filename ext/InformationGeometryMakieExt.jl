@@ -36,6 +36,8 @@ module InformationGeometryMakieExt
         BoxPlot = (mediancolor = backgroundcolor, marker)
         Scatter = (marker = marker,)
         Violin = (mediancolor = backgroundcolor,)
+        # Round caps would make axis frame corners protrude, tick caps are set to :round separately in round_tick_caps!()
+        LineSegments = (linecap = :butt,)
 
         Axis = (
             xgridvisible, ygridvisible, xgridcolor = gridcolor, ygridcolor = gridcolor,
@@ -73,9 +75,9 @@ module InformationGeometryMakieExt
             labelfont = mediumfont, labelcolor = textcolor,
         )
         return (;
-            joinstyle=:round, backgroundcolor, textcolor, size, figure_padding,
+            linecap=:round, joinstyle=:round, backgroundcolor, textcolor, size, figure_padding,
             fonts = (; regular = lightfont, bold = boldfont), 
-            marker, colormap, linecolor, markercolor, patchcolor, palette, BoxPlot, Scatter, Violin, Axis, Axis3, Legend, Colorbar,
+            marker, colormap, linecolor, markercolor, patchcolor, palette, BoxPlot, Scatter, Violin, LineSegments, Axis, Axis3, Legend, Colorbar,
         )
     end
 
@@ -101,6 +103,34 @@ module InformationGeometryMakieExt
                      Legend, fig_or_scene, args, kwdict, bbox; kwdict_complete)
         rounded_legend!(leg; radius = cornerradius)
         return leg
+    end
+
+    function round_tick_caps!(ax::Axis)
+        # Spines, grid lines, and opposite-spine lines must stay butt-capped so the
+        # frame corners meet cleanly. Tick lines (including minor and mirrored ticks)
+        # can use round caps. Mirrored tick plots are not stored in ax.elements by
+        # Makie, so collect every other LineSegments in the block scene as a tick.
+        non_tick = Set{Any}()
+        for key in (:xgridlines, :xminorgridlines, :ygridlines, :yminorgridlines, :xoppositeline, :yoppositeline)
+            haskey(ax.elements, key) && push!(non_tick, ax.elements[key])
+        end
+        for axis in (ax.xaxis, ax.yaxis)
+            haskey(axis.elements, :axisline) && push!(non_tick, axis.elements[:axisline])
+            for key in (:ticklines, :minorticklines)
+                haskey(axis.elements, key) && (axis.elements[key].linecap = :round)
+            end
+        end
+        for plot in ax.blockscene.plots
+            plot isa LineSegments || continue
+            plot in non_tick && continue
+            plot.linecap = :round
+        end
+        return ax
+    end
+    function Makie._block(::Type{Axis}, fig_or_scene::Union{Figure,Scene}, args, kwdict::Dict, bbox; kwdict_complete = false)
+        ax = invoke(Makie._block, Tuple{Type{<:Makie.Block}, Union{Figure, Scene}, Any, Dict, Any}, Axis, fig_or_scene, args, kwdict, bbox; kwdict_complete)
+        round_tick_caps!(ax)
+        return ax
     end
 
 
