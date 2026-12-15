@@ -12,9 +12,9 @@ module InformationGeometryMakieExt
     Use via `Makie.set_theme!(; InformationGeometry.adapted_aog_theme()...)`
     """
     function InformationGeometry.adapted_aog_theme(; fonts = [Makie.to_font("Fira Sans-Medium"), Makie.to_font("Fira Sans-Regular"), Makie.to_font("Fira Sans-Light")],
-                        boldfont = first(fonts), mediumfont = fonts[2], lightfont = last(fonts),
+                        boldfont = first(fonts), mediumfont = fonts[2], lightfont = last(fonts), legendfontsize = 12, # default size otherwise is 14
                         xgridvisible = true, ygridvisible = true, zgridvisible = false,
-                        color = Makie.wong_colors(), colormap = :batlow, marker = :circle,
+                        color = Makie.wong_colors(), colormap = Makie.Reverse(:deep), marker = :circle,
                         backgroundcolor = :white, textcolor = :black, 
                         ticklabelcolor = 0.75 * Makie.to_color(textcolor) + (1 - 0.75) * Makie.to_color(backgroundcolor), 
                         linecolor = 0.25 * Makie.to_color(textcolor) + (1 - 0.25) * Makie.to_color(backgroundcolor), 
@@ -59,8 +59,8 @@ module InformationGeometryMakieExt
             framevisible = false,
             gridshalign = :left,
             padding = (0.0f0, 0.0f0, 0.0f0, 0.0f0),
-            labelfont = lightfont, labelcolor = textcolor, 
-            titlefont = boldfont, titlecolor = textcolor, 
+            labelfont = lightfont, labelcolor = textcolor, labelsize = legendfontsize,
+            titlefont = boldfont, titlecolor = textcolor, titlesize = legendfontsize,
             backgroundcolor, framecolor,
         )
         Colorbar = (
@@ -259,24 +259,24 @@ module InformationGeometryMakieExt
     end
 
     function Makie.plot!(ax::Axis, DM::InformationGeometry.AbstractNonConditionGrid, mle::AbstractVector{<:Number}=MLE(DM), xpositions::AbstractVector{<:Number}=xdata(DM); Confnum=1.0, ConfnumData::Real=1, PlotVariance::Bool=false,
-                         dof::Real=DOF(DM), Validation::Bool=false, Fisher=nothing, Inverter=pinv, verbose::Bool=false, kwargs...)
+                         dof::Real=DOF(DM), Validation::Bool=false, Fisher=nothing, Inverter=pinv, verbose::Bool=false,
+                         color=nothing, palette_colors=Makie.wong_colors(), kwargs...)
         (xdim(DM) != 1 && Npoints(DM) > 1) && throw(ArgumentError("Plotting a model requires one predictor."))
+
+        colors = isnothing(color) ? palette_colors : [color]
 
         # Pass unscaled uncertainties at the supplied parameters; the dataset
         # method applies ConfnumData exactly once, independently of the bands.
         if Data(DM) isa GeneralizedDataSet
-            Makie.plot!(ax, Data(DM), xpositions; ConfnumData, kwargs...)
+            Makie.plot!(ax, Data(DM), xpositions; ConfnumData, color=colors[1], kwargs...)
         else
             Makie.plot!(ax, Data(DM), Val(:Default), xpositions; ConfnumData,
                         xsig=Data(DM) isa DataSetUncertain ? xsigma(Data(DM)) : xsigma(DM, mle),
-                        ysig=ysigma(DM, mle), kwargs...)
+                        ysig=ysigma(DM, mle), palette_colors, color, kwargs...)
         end
 
         X = (ydim(DM) ≤ Npoints(DM)) ? DomainSamples(extrema(xdata(DM)); N=401) : xdata(DM)
         Y = InformationGeometry.predictedY(DM, mle, X)
-
-        # color palette
-        palette_colors = Makie.wong_colors()
 
         # Prepare line labels + colors
         RSEs = InformationGeometry.HasMissingValues(Data(DM)) ? nothing : ResidualStandardError(DM, mle; verbose)
@@ -287,14 +287,14 @@ module InformationGeometryMakieExt
         # ------------------------------------------------------------------
         if ydim(DM) == 1
             lbl = "Fit" * (isnothing(RSEs) ? "" : " with RSE≈$(round(RSEs[1]; sigdigits=3))")
-            Makie.lines!(ax, X, Y; color = :red, linewidth = 2, linestyle = :solid, label = lbl)
+            Makie.lines!(ax, X, Y; color = colors[1], linewidth = 2, linestyle = :solid, label = lbl)
         elseif ydim(DM) ≤ Npoints(DM)
             # One series per y-component
             for i in 1:ydim(DM)
                 lbl = ynames(DM)[i] * " Fit" *
                     (isnothing(RSEs) ? "" : " with RSE≈$(round(RSEs[i]; sigdigits=3))")
                 Makie.lines!(ax, X, view(Y, :, i);
-                    color     = palette_colors[mod1(i, length(palette_colors))],
+                    color     = colors[mod1(i, length(colors))],
                     linewidth = 2,
                     linestyle = :solid,
                     label     = lbl)
@@ -305,7 +305,7 @@ module InformationGeometryMakieExt
             for (i, xval) in enumerate(xdata(DM))
                 lbl = "Fit for $(xnames(DM)[1])=$(round(xval; sigdigits=3))"
                 Makie.lines!(ax, positions, view(Y, :, i);
-                    color     = palette_colors[mod1(i, length(palette_colors))],
+                    color     = colors[mod1(i, length(colors))],
                     linewidth = 2,
                     linestyle = :solid,
                     label     = lbl)
@@ -316,7 +316,7 @@ module InformationGeometryMakieExt
         if any(>(0), levels)
             F = isnothing(Fisher) ? FisherMetric(DM, mle) : Fisher
             if PlotVariance || !NotPosDef(F)
-                for (j, Conf) in enumerate(filter(>(0), levels))
+                for Conf in filter(>(0), levels)
                     if ydim(DM) == 1
                         SqrtVar = VariancePropagation(
                             DM, mle,
@@ -327,7 +327,7 @@ module InformationGeometryMakieExt
                         )(Windup(X, xdim(DM)))
 
                         Makie.band!(ax, X, Y .- SqrtVar, Y .+ SqrtVar;
-                            color = (palette_colors[mod1(4+j, length(palette_colors))], 0.25),
+                            color = (colors[1], 0.25),
                             label = "Linearized $(Conf)σ $((Validation ? "Validation" : "Conf.")) Band")
                     else
                         SqrtVar = VariancePropagation(
@@ -341,7 +341,7 @@ module InformationGeometryMakieExt
                         transposed = ydim(DM) > Npoints(DM)
                         positions = length(xpositions) == ydim(DM) ? xpositions : (1:ydim(DM))
                         for i in 1:(transposed ? length(X) : ydim(DM))
-                            clr = palette_colors[mod1(i, length(palette_colors))]
+                            clr = colors[mod1(i, length(colors))]
                             center = view(Y, :, i)
                             spread = transposed ? SqrtVar[i] : getindex.(SqrtVar, i)
                             Makie.band!(ax, transposed ? positions : X,
@@ -510,8 +510,10 @@ module InformationGeometryMakieExt
     function Makie.plot(DM::InformationGeometry.AbstractNonConditionGrid, ::Val{:Individual},
                         mle::AbstractVector{<:Number}=MLE(DM), xpositions::AbstractVector{<:Number}=xdata(DM);
                         Confnum=1, ConfnumData::Real=1, PlotVariance::Bool=false, dof::Real=DOF(DM),
-                        Validation::Bool=false, Fisher=nothing, Inverter=pinv, verbose::Bool=false, kwargs...)
+                        Validation::Bool=false, Fisher=nothing, Inverter=pinv, verbose::Bool=false,
+                        color=nothing, palette_colors=Makie.wong_colors(), kwargs...)
         xdim(DM) == 1 || throw(ArgumentError("Individual model plots require one predictor."))
+        colors = isnothing(color) ? palette_colors : [color]
         ds = Data(DM)
         levels = Confnum isa Real ? [Confnum] : collect(Confnum)
         F = isnothing(Fisher) && any(>(0), levels) ? FisherMetric(DM, mle) : Fisher
@@ -532,12 +534,12 @@ module InformationGeometryMakieExt
             ax = Axis(fig[cld(i, nc), mod1(i, nc)]; xlabel=xnames(DM)[1], ylabel=ynames(DM)[i])
             positions = ds isa CompositeDataSet ? xdata(component) : xpositions
             err = ds isa CompositeDataSet ? ys[sum(length(ydata(SubDataSetComponent(ds, j))) for j in 1:i-1; init=0) .+ (1:length(ydata(component)))] : ys[i:ydim(DM):end]
-            Makie.plot!(ax, component, Val(:Default), positions; ConfnumData, ysig=err, kwargs...)
-            lines!(ax, X, view(Y, :, i); color=:red, linewidth=2, label="Fit")
+            Makie.plot!(ax, component, Val(:Default), positions; ConfnumData, ysig=err, color=colors[1], kwargs...)
+            lines!(ax, X, view(Y, :, i); color=colors[1], linewidth=2, label="Fit")
             for (level, spread) in bands
                 s = ydim(DM) == 1 ? spread : [diag(v)[i] for v in spread]
                 band!(ax, X, view(Y, :, i) .- s, view(Y, :, i) .+ s;
-                      color=(:blue, 0.2), label="Linearized $(level)σ $(Validation ? "Validation" : "Conf.") Band")
+                      color=(colors[1], 0.25), label="Linearized $(level)σ $(Validation ? "Validation" : "Conf.") Band")
             end
             axislegend(ax; position=:rb)
         end
@@ -567,8 +569,8 @@ module InformationGeometryMakieExt
         !isnothing(F) && size(F) != (length(mle), length(mle)) && throw(DimensionMismatch("Fisher matrix has the wrong size"))
         covariance = isnothing(F) ? nothing : pinv(F)
         fig = Figure(size=PlotSizer(length(selected)))
-        fig[0, :] = Label(fig, string(name(CG)), fontsize=18)
         nc = min(length(selected), 3)
+        fig[0, 1:nc] = Label(fig, string(name(CG)), fontsize=18)
         for (j, i) in enumerate(selected)
             dm = Conditions(CG)[i]
             trafo = InformationGeometry.Trafos(CG)[i]
