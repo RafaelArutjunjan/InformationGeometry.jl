@@ -8,11 +8,12 @@ module InformationGeometryMakieExt
 
     ### Taken from AlgebraOfGraphics.jl
     """
-        adapted_aog_theme(; fonts=[Makie.to_font("Fira Sans-Medium"), Makie.to_font("Fira Sans-Light")])
+        adapted_aog_theme(; fonts=[Makie.to_font("Fira Sans-Medium"), Makie.to_font("Fira Sans-Light")], kwargs...)
     Use via `Makie.set_theme!(; InformationGeometry.adapted_aog_theme()...)`
     """
     function InformationGeometry.adapted_aog_theme(; fonts = [Makie.to_font("Fira Sans-Medium"), Makie.to_font("Fira Sans-Regular"), Makie.to_font("Fira Sans-Light")],
-                        boldfont = first(fonts), mediumfont = fonts[2], lightfont = last(fonts), legendbackgroundalpha = 0.5, legendfontsize = 12, # default size otherwise is 14
+                        boldfont = first(fonts), mediumfont = fonts[2], lightfont = last(fonts), legendbackgroundalpha = 0.4, legendfontsize = 12, # default size otherwise is 14
+                        figure_padding = 6,
                         xgridvisible = true, ygridvisible = true, zgridvisible = false,
                         color = Makie.wong_colors(), colormap = Makie.Reverse(:deep), marker = :circle,
                         backgroundcolor = :white, textcolor = :black, 
@@ -72,7 +73,7 @@ module InformationGeometryMakieExt
             labelfont = mediumfont, labelcolor = textcolor,
         )
         return (;
-            joinstyle=:round, backgroundcolor, textcolor, size,
+            joinstyle=:round, backgroundcolor, textcolor, size, figure_padding,
             fonts = (; regular = lightfont, bold = boldfont), 
             marker, colormap, linecolor, markercolor, patchcolor, palette, BoxPlot, Scatter, Violin, Axis, Axis3, Legend, Colorbar,
         )
@@ -81,14 +82,12 @@ module InformationGeometryMakieExt
     function rounded_legend!(leg::Legend; radius = 3, segments = 12)
         # Hide the rectangular background Makie draws by default.
         leg.scene.plots[1].visible[] = false
-
         # Track the legend's layout rectangle and turn it into a rounded polygon.
         verts = lift(leg.blockscene, leg.layoutobservables.computedbbox, leg.margin) do bbox, margin
             la = Makie.round_to_IRect2D(bbox)
             rect = Makie.enlarge(la, -margin[1], -margin[2], -margin[3], -margin[4])
             Makie.roundedrectvertices(rect, radius, segments)
         end
-
         bg = poly!(leg.scene, verts; color = leg.backgroundcolor, strokecolor = leg.framecolor, strokewidth = leg.framewidth, inspectable = false)
         translate!(bg, 0, 0, -7) # same z-order as the original legend background
         return bg
@@ -96,8 +95,7 @@ module InformationGeometryMakieExt
 
     # Every Legend construction funnels through this method. Intercepting it here
     # makes rounded legend corners the default without replacing initialize_block!.
-    function Makie._block(::Type{Legend}, fig_or_scene::Union{Figure, Scene},
-                          args, kwdict::Dict, bbox; kwdict_complete = false, cornerradius = 3)
+    function Makie._block(::Type{Legend}, fig_or_scene::Union{Figure, Scene}, args, kwdict::Dict, bbox; kwdict_complete = false, cornerradius = 3)
         leg = invoke(Makie._block,
                      Tuple{Type{<:Makie.Block}, Union{Figure, Scene}, Any, Dict, Any},
                      Legend, fig_or_scene, args, kwdict, bbox; kwdict_complete)
