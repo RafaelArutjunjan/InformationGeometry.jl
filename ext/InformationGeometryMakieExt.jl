@@ -4,7 +4,7 @@ module InformationGeometryMakieExt
     using Distributions, DataInterpolations, LinearAlgebra, PlotUtils, DerivableFunctionsBase
 
     import InformationGeometry: ParameterProfilesView, IsPopulated, PlotSizer, GetConverged, Profiles, Trajectories, DOF, ApplyTrafoNames, pnames
-    import InformationGeometry: IsCost, Convergify, HasPriors, icdfThreshold
+    import InformationGeometry: IsCost, Convergify, HasPriors, icdfThreshold, latexstringFromSymbol
 
     ### Taken from AlgebraOfGraphics.jl
     """
@@ -96,7 +96,7 @@ module InformationGeometryMakieExt
         end
         fig_size = PlotSizer(n_plots);  fig = Figure(size=fig_size)
         if P.Meta !== :ParameterProfiles
-            fig[0, :] = Label(fig, string(P.Meta), fontsize=18, font=:bold)
+            fig[0, :] = Label(fig, latexstringFromSymbol(P.Meta), fontsize=18, font=:bold)
         end
         n_cols = min(n_plots, 3); n_rows = ceil(Int, n_plots / n_cols)
         j = 1
@@ -111,8 +111,8 @@ module InformationGeometryMakieExt
     end
     function Makie.plot!(ax::Axis, PV::ParameterProfilesView, V::Val{false}=Val(false); Trafo::Function=identity, ylims::Union{Nothing,Tuple}=nothing, Interpolate::Bool=false, Confnum=1:5, dof::Integer=DOF(PV), MaxLevel::Union{Nothing,Real}=nothing, kwargs...)
         i = PV.i
-        ax.xlabel = pnames(PV)[i]
-        ax.ylabel = ApplyTrafoNames(IsCost(PV) ? "W = 2[ℓ_mle - ℓ(θ)]" : "Conf. level [σ]", Trafo)
+        ax.xlabel = latexstringFromSymbol(pnames(PV)[i])
+        ax.ylabel = latexstringFromSymbol(ApplyTrafoNames(IsCost(PV) ? "W = 2[ℓ_mle - ℓ(θ)]" : "Conf. level [σ]", Trafo))
         
         if Interpolate
             Interp = QuadraticSpline;   Conv = GetConverged(Profiles(PV))
@@ -161,10 +161,10 @@ module InformationGeometryMakieExt
         fig = Figure()
         ax = Axis(fig[1, 1])
         Makie.plot!(ax, PV, Val(false); Interpolate, kwargs...)
-        pathax = Axis(fig[2, 1]; xlabel=pnames(PV)[PV.i], ylabel="Parameter value")
+        pathax = Axis(fig[2, 1]; xlabel=latexstringFromSymbol(pnames(PV)[PV.i]), ylabel="Parameter value")
         x = profile_column(Profiles(PV), 1)
         for i in eachindex(first(path))
-            lines!(pathax, x, TrafoPath.(getindex.(path, i)); label=pnames(PV)[i])
+            lines!(pathax, x, TrafoPath.(getindex.(path, i)); label=latexstringFromSymbol(pnames(PV)[i]))
         end
         axislegend(pathax)
         fig
@@ -195,7 +195,7 @@ module InformationGeometryMakieExt
         2 ≤ length(inds) ≤ 3 && allunique(inds) && all(i -> 1 ≤ i ≤ n, inds) ||
             throw(ArgumentError("Select two or three distinct trajectory coordinates."))
         names = pnames(P)
-        labels = [ApplyTrafoNames(names[i], TrafoPath) for i in inds]
+        labels = [latexstringFromSymbol(ApplyTrafoNames(names[i], TrafoPath)) for i in inds]
         fig = Figure()
         ax = length(inds) == 2 ? Axis(fig[1, 1]; xlabel=labels[1], ylabel=labels[2]) :
             Axis3(fig[1, 1]; xlabel=labels[1], ylabel=labels[2], zlabel=labels[3])
@@ -248,9 +248,9 @@ module InformationGeometryMakieExt
 
         (xdim(DM) != 1 && Npoints(DM) > 1) && error("Not programmed for plotting xdim != 1 yet.")
 
-        xlabel = (ydim(DM) > Npoints(DM) ? "Positions" : xnames(DM)[1])
-        ylabel = (ydim(DM) == 1 ? ynames(DM)[1] : "Observations")
-        ttl    = string(name(DM))
+        xlabel = latexstringFromSymbol(ydim(DM) > Npoints(DM) ? "Positions" : xnames(DM)[1])
+        ylabel = latexstringFromSymbol(ydim(DM) == 1 ? ynames(DM)[1] : "Observations")
+        ttl    = latexstringFromSymbol(name(DM))
 
         fig = Makie.Figure()
         limits = ydim(DM) > Npoints(DM) ? (nothing, nothing) : (HyperCube(extrema(xdata(DM)); Padding)[1], nothing)
@@ -289,7 +289,7 @@ module InformationGeometryMakieExt
         # ------------------------------------------------------------------
         if ydim(DM) == 1
             lbl = "Fit" * (isnothing(RSEs) ? "" : " with RSE≈$(round(RSEs[1]; sigdigits=3))")
-            Makie.lines!(ax, X, Y; color = colors[1], linewidth = 2, linestyle = :solid, label = lbl)
+            Makie.lines!(ax, X, Y; color = colors[1], linewidth = 2, linestyle = :solid, label = latexstringFromSymbol(lbl))
         elseif ydim(DM) ≤ Npoints(DM)
             # One series per y-component
             for i in 1:ydim(DM)
@@ -299,7 +299,7 @@ module InformationGeometryMakieExt
                     color     = colors[mod1(i, length(colors))],
                     linewidth = 2,
                     linestyle = :solid,
-                    label     = lbl)
+                    label     = latexstringFromSymbol(lbl))
             end
         else
             # One series per x-component
@@ -310,7 +310,7 @@ module InformationGeometryMakieExt
                     color     = colors[mod1(i, length(colors))],
                     linewidth = 2,
                     linestyle = :solid,
-                    label     = lbl)
+                    label     = latexstringFromSymbol(lbl))
             end
         end
 
@@ -377,7 +377,7 @@ module InformationGeometryMakieExt
         N ≥ 3 || throw(ArgumentError("At least three ellipse points are required."))
         names = vcat(xnames(DS), ynames(DS))
         fig = Figure()
-        ax = Axis(fig[1, 1]; xlabel=names[1], ylabel=names[2], title=string(name(DS)))
+        ax = Axis(fig[1, 1]; xlabel=latexstringFromSymbol(names[1]), ylabel=latexstringFromSymbol(names[2]), title=latexstringFromSymbol(name(DS)))
         Makie.plot!(ax, DS, positions; ConfnumData, color, N, kwargs...)
         fig
     end
@@ -404,8 +404,8 @@ module InformationGeometryMakieExt
         nc = min(length(objects), 3)
         for (i, object) in enumerate(objects)
             xdim(object) == 1 || throw(ArgumentError("Multiple-object plots require one predictor per object."))
-            ax = Axis(fig[cld(i, nc), mod1(i, nc)]; title=string(name(object)), xlabel=xnames(object)[1],
-                      ylabel=ydim(object) == 1 ? ynames(object)[1] : "Observations")
+            ax = Axis(fig[cld(i, nc), mod1(i, nc)]; title=latexstringFromSymbol(name(object)), xlabel=latexstringFromSymbol(xnames(object)[1]),
+                      ylabel=latexstringFromSymbol(ydim(object) == 1 ? ynames(object)[1] : "Observations"))
             Makie.plot!(ax, object; kwargs...)
         end
         fig
@@ -419,9 +419,9 @@ module InformationGeometryMakieExt
         @assert xdim(DS) == 1 "Use Val(:ManyPredictors) or Val(:IgnoreX) for xdim != 1"
 
         # Axis labels / title
-        xlabel = (ydim(DS) > Npoints(DS) ? "Positions" : xnames(DS)[1])
-        ylabel = (ydim(DS) == 1 ? ynames(DS)[1] : "Observations")
-        ttl    = string(name(DS))
+        xlabel = latexstringFromSymbol(ydim(DS) > Npoints(DS) ? "Positions" : xnames(DS)[1])
+        ylabel = latexstringFromSymbol(ydim(DS) == 1 ? ynames(DS)[1] : "Observations")
+        ttl    = latexstringFromSymbol(name(DS))
 
         fig = Makie.Figure()
         limits = ydim(DS) > Npoints(DS) ? (nothing, nothing) : (HyperCube(extrema(xdata(DS)); Padding)[1], nothing)
@@ -444,7 +444,7 @@ module InformationGeometryMakieExt
         if ydim(DS) == 1
             # single series
             yvals = vec(Ydata)
-            Makie.scatter!(ax, xpositions, yvals; label = isnothing(label) ? "Data" : label, color=colors[1], kwargs...)
+            Makie.scatter!(ax, xpositions, yvals; label = latexstringFromSymbol(isnothing(label) ? "Data" : label), color=colors[1], kwargs...)
             Makie.errorbars!(ax, xpositions, yvals, Σ_y; color=colors[1])
             # errors
             !isnothing(Σ_x) && Makie.errorbars!(ax, xpositions, yvals, Σ_x; direction=:x, color=colors[1])
@@ -455,7 +455,7 @@ module InformationGeometryMakieExt
             for i in 1:ydim(DS)
                 Makie.scatter!(ax, xpositions, yvals[:, i];
                         color = colors[mod1(i, length(colors))],
-                        label = isnothing(label) ? "Data: $(ynames(DS)[i])" : label, kwargs...)
+                        label = latexstringFromSymbol(isnothing(label) ? "Data: $(ynames(DS)[i])" : label), kwargs...)
                 Makie.errorbars!(ax, xpositions, yvals[:, i], yerrs[:, i]; color = colors[mod1(i, length(colors))])
                 !isnothing(Σ_x) && Makie.errorbars!(ax, xpositions, yvals[:, i], Σ_x; direction=:x, color = colors[mod1(i, length(colors))])
             end
@@ -468,7 +468,7 @@ module InformationGeometryMakieExt
                 lbl = "Data for $(xnames(DS)[1])=$(round(xdata(DS)[i]; sigdigits=3))"
                 Makie.scatter!(ax, positions, yvals[i, :];
                         color = colors[mod1(i, length(colors))],
-                        label = isnothing(label) ? lbl : label, kwargs...)
+                        label = latexstringFromSymbol(isnothing(label) ? lbl : label), kwargs...)
                 # no robust way to incorporate xpositions if different from xdata
                 Makie.errorbars!(ax, positions, yvals[i, :], yerrs[i, :]; color = colors[mod1(i, length(colors))])
             end
@@ -500,7 +500,7 @@ module InformationGeometryMakieExt
         for i in 1:ydim(DS)
             component = SubDataSetComponent(DS, i)
             ax = Axis(fig[cld(i, min(ydim(DS), 3)), mod1(i, min(ydim(DS), 3))];
-                      xlabel=xnames(component)[1], ylabel=ynames(component)[1])
+                      xlabel=latexstringFromSymbol(xnames(component)[1]), ylabel=latexstringFromSymbol(ynames(component)[1]))
             positions = DS isa CompositeDataSet ? xdata(component) : xpositions
             Makie.plot!(ax, component, Val(:Default), positions; kwargs...)
         end
@@ -534,7 +534,7 @@ module InformationGeometryMakieExt
         ys = plot_sigmas(ysigma(DM, mle), ymask(ds))
         for i in 1:ydim(DM)
             component = SubDataSetComponent(ds, i)
-            ax = Axis(fig[cld(i, nc), mod1(i, nc)]; xlabel=xnames(DM)[1], ylabel=ynames(DM)[i])
+            ax = Axis(fig[cld(i, nc), mod1(i, nc)]; xlabel=latexstringFromSymbol(xnames(DM)[1]), ylabel=latexstringFromSymbol(ynames(DM)[i]))
             positions = ds isa CompositeDataSet ? xdata(component) : xpositions
             err = ds isa CompositeDataSet ? ys[sum(length(ydata(SubDataSetComponent(ds, j))) for j in 1:i-1; init=0) .+ (1:length(ydata(component)))] : ys[i:ydim(DM):end]
             Makie.plot!(ax, component, Val(:Default), positions; ConfnumData, ysig=err, color=colors[1], kwargs...)
@@ -573,7 +573,7 @@ module InformationGeometryMakieExt
         covariance = isnothing(F) ? nothing : pinv(F)
         fig = Figure(size=PlotSizer(length(selected)))
         nc = min(length(selected), 3)
-        fig[0, 1:nc] = Label(fig, string(name(CG)), fontsize=18)
+        fig[0, 1:nc] = Label(fig, latexstringFromSymbol(name(CG)), fontsize=18)
         for (j, i) in enumerate(selected)
             dm = Conditions(CG)[i]
             trafo = InformationGeometry.Trafos(CG)[i]
@@ -585,8 +585,8 @@ module InformationGeometryMakieExt
                 J = DerivableFunctionsBase._GetJac(ADmode)(trafo, mle)
                 Inverter(J * covariance * transpose(J))
             end
-            ax = Axis(fig[cld(j, nc), mod1(j, nc)]; title=string(names[i]),
-                      xlabel=xnames(dm)[1], ylabel=ydim(dm) == 1 ? ynames(dm)[1] : "Observations")
+            ax = Axis(fig[cld(j, nc), mod1(j, nc)]; title=latexstringFromSymbol(names[i]),
+                      xlabel=latexstringFromSymbol(xnames(dm)[1]), ylabel=latexstringFromSymbol(ydim(dm) == 1 ? ynames(dm)[1] : "Observations"))
             Makie.plot!(ax, dm, trafo(mle); Confnum, dof, Fisher=localF, Inverter, kwargs...)
             axislegend(ax; position=:rb)
         end
@@ -610,7 +610,7 @@ module InformationGeometryMakieExt
         isempty(inds) && throw(ArgumentError("No finite multistart results selected."))
         fig = Figure()
         ax = Axis(fig[1, 1]; xlabel="Run (sorted by cost function result)",
-                  ylabel=ApplyTrafoNames("Final Cost Value", Trafo), title="Waterfall plot $(length(inds))/$(length(R))")
+                  ylabel=latexstringFromSymbol(ApplyTrafoNames("Final Cost Value", Trafo)), title="Waterfall plot $(length(inds))/$(length(R))")
         for converged in (true, false)
             group = filter(i -> R.Converged[i] == converged, inds)
             isempty(group) && continue
@@ -651,8 +651,8 @@ module InformationGeometryMakieExt
         resize!(steps, min(Nsteps, length(steps)))
         base = collect(1:length(pnames)) .* (Spacer * length(steps))
         fig = Figure()
-        ax = Axis(fig[1, 1]; xlabel="Parameter", ylabel=ApplyTrafoNames("Parameter Value", Trafo),
-                  xticks=(base .+ Spacer * (length(steps)-1) / 2, string.(pnames)))
+        ax = Axis(fig[1, 1]; xlabel="Parameter", ylabel=latexstringFromSymbol(ApplyTrafoNames("Parameter Value", Trafo)),
+                  xticks=(base .+ Spacer * (length(steps)-1) / 2, latexstringFromSymbol.(pnames)))
         plotter = st === :boxplot ? boxplot! : st === :violin ? violin! : scatter!
         for (j, step) in enumerate(steps)
             xs = repeat(base .+ Spacer * (j-1), length(step))
@@ -677,7 +677,7 @@ module InformationGeometryMakieExt
         fig = Figure(size=PlotSizer(length(inds)))
         nc = min(length(inds), 3)
         for (j, i) in enumerate(inds)
-            ax = Axis(fig[cld(j, nc), mod1(j, nc)]; xlabel=pnames(R)[i], ylabel=ApplyTrafoNames("-2 Log-Likelihood", Trafo))
+            ax = Axis(fig[cld(j, nc), mod1(j, nc)]; xlabel=latexstringFromSymbol(pnames(R)[i]), ylabel=latexstringFromSymbol(ApplyTrafoNames("-2 Log-Likelihood", Trafo)))
             values = getindex.(R.FinalPoints[finite], i)
             lo, hi = extrema(values)
             edges = lo == hi ? [lo - 0.5, hi + 0.5] : collect(range(lo, hi; length=Nbins+1))
@@ -706,7 +706,7 @@ module InformationGeometryMakieExt
         fig = Figure(size=PlotSizer(length(combos)))
         nc = min(length(combos), 3)
         for (j, c) in enumerate(combos)
-            names = pnames(R)[c]
+            names = latexstringFromSymbol.(pnames(R)[c])
             ax = length(c) == 2 ? Axis(fig[cld(j, nc), mod1(j, nc)]; xlabel=names[1], ylabel=names[2]) :
                 Axis3(fig[cld(j, nc), mod1(j, nc)]; xlabel=names[1], ylabel=names[2], zlabel=names[3])
             coords = [getindex.(R.FinalPoints[finite], i) for i in c]
@@ -726,7 +726,7 @@ module InformationGeometryMakieExt
 
         # overall figure + optional “title” label
         fig = Makie.Figure()
-        fig[0, :] = Makie.Label(fig, string(name(DS)); fontsize = 18, tellheight = true)
+        fig[0, :] = Makie.Label(fig, latexstringFromSymbol(name(DS)); fontsize = 18, tellheight = true)
 
         # error magnitudes
         ysig = ysigma(DS)
@@ -749,7 +749,7 @@ module InformationGeometryMakieExt
             # set column widths / row heights as needed
             for j in 1:ydim(DS)
                 for i in 1:xdim(DS)
-                    ax = Makie.Axis(fig[j, i]; xlabel = xnames(DS)[i], ylabel = ynames(DS)[j])
+                    ax = Makie.Axis(fig[j, i]; xlabel = latexstringFromSymbol(xnames(DS)[i]), ylabel = latexstringFromSymbol(ynames(DS)[j]))
                     # data
                     xvals = view(Xdata, :, i)
                     yvals = view(Ydata, :, j)
@@ -772,7 +772,7 @@ module InformationGeometryMakieExt
             grid = GridLayout(fig[1, 1]; nrow = total, ncol = 1)
             for j in 1:ydim(DS)
                 for i in 1:xdim(DS)
-                    ax = Makie.Axis(grid[idx, 1]; xlabel = xnames(DS)[i], ylabel = ynames(DS)[j])
+                    ax = Makie.Axis(grid[idx, 1]; xlabel = latexstringFromSymbol(xnames(DS)[i]), ylabel = latexstringFromSymbol(ynames(DS)[j]))
                     xvals = view(Xdata, :, i)
                     yvals = view(Ydata, :, j)
                     Makie.scatter!(ax, xvals, yvals; color = :black, label = "Data")
@@ -799,7 +799,7 @@ module InformationGeometryMakieExt
     function Makie.plot(DS::AbstractDataSet, ::Val{:IgnoreX}, xpositions::AbstractVector{<:Number}=xdata(DS); collapse::Bool = (ydim(DS) ≤ 5), ConfnumData::Real=1)
 
         fig = Makie.Figure()
-        fig[0, :] = Makie.Label(fig, string(name(DS)); fontsize = 18, tellheight = true)
+        fig[0, :] = Makie.Label(fig, latexstringFromSymbol(name(DS)); fontsize = 18, tellheight = true)
 
         # y-error magnitudes
         ysig = ysigma(DS)
@@ -816,7 +816,7 @@ module InformationGeometryMakieExt
                 xvals = 1:length(yvals)
                 Makie.scatter!(ax, xvals, yvals;
                         color = palette_colors[mod1(j, length(palette_colors))],
-                        label = "Data: $(ynames(DS)[j])")
+                        label = latexstringFromSymbol("Data: $(ynames(DS)[j])"))
                 Makie.errorbars!(ax, xvals, yvals, yerr;
                         color = palette_colors[mod1(j, length(palette_colors))])
             end
@@ -826,7 +826,7 @@ module InformationGeometryMakieExt
             for j in 1:ydim(DS)
                 ax = Makie.Axis(grid[j, 1];
                         xlabel = "Data Point Index",
-                        ylabel = ynames(DS)[j])
+                        ylabel = latexstringFromSymbol(ynames(DS)[j]))
                 yvals = view(Ydata, :, j)
                 yerr  = getindex.(Windup(Σ_y, ydim(DS)), j)
                 xvals = 1:length(yvals)
@@ -850,7 +850,7 @@ module InformationGeometryMakieExt
             fig = Figure()
         end
         if ax === nothing
-            ax = Makie.Axis(fig[1,1]; xlabel, ylabel, title)
+            ax = Makie.Axis(fig[1,1]; xlabel=latexstringFromSymbol(xlabel), ylabel=latexstringFromSymbol(ylabel), title=latexstringFromSymbol(title))
         end
         Makie.streamplot!(ax, Vcomp, Intervals(C)...; colormap, gridsize=(N,N), arrow_size, kwargs...)
         fig
