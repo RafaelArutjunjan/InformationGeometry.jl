@@ -10,6 +10,7 @@ module InformationGeometryMakieExt
     """
         adapted_aog_theme(; fonts=[Makie.to_font("Fira Sans-Medium"), Makie.to_font("Fira Sans-Light")], kwargs...)
     Use via `Makie.set_theme!(; InformationGeometry.adapted_aog_theme()...)`
+    Calling this function opts in to redefining Makie's block styling with rounded legend corners and round line caps.
     """
     function InformationGeometry.adapted_aog_theme(; fonts = [Makie.to_font("Fira Sans-Medium"), Makie.to_font("Fira Sans-Regular"), Makie.to_font("Fira Sans-Light")],
                         boldfont = first(fonts), mediumfont = fonts[2], lightfont = last(fonts), legendbackgroundalpha = 0.4, legendfontsize = 12, # default size otherwise is 14
@@ -24,6 +25,7 @@ module InformationGeometryMakieExt
                         gridcolor = 0.1 * Makie.to_color(textcolor) + (1 - 0.1) * Makie.to_color(backgroundcolor),
                         size = (600,450), # Makie default
                         )
+        _install_block_overrides!()
         palette = (
             color, patchcolor=color,
             marker = [:circle, :utriangle, :cross, :rect, :diamond, :dtriangle, :pentagon, :xcross],
@@ -81,7 +83,7 @@ module InformationGeometryMakieExt
         )
     end
 
-    function rounded_legend!(leg::Legend; radius = 3, segments = 12)
+    function rounded_legend!(leg::Legend; radius = 4, segments = 12)
         # Hide the rectangular background Makie draws by default.
         leg.scene.plots[1].visible[] = false
         # Track the legend's layout rectangle and turn it into a rounded polygon.
@@ -94,22 +96,8 @@ module InformationGeometryMakieExt
         Makie.translate!(bg, 0, 0, -7) # same z-order as the original legend background
         return bg
     end
-
-    # Every Legend construction funnels through this method. Intercepting it here
-    # makes rounded legend corners the default without replacing initialize_block!.
-    function Makie._block(::Type{Legend}, fig_or_scene::Union{Figure, Scene}, args, kwdict::Dict, bbox; kwdict_complete = false, cornerradius = 3)
-        leg = invoke(Makie._block,
-                     Tuple{Type{<:Makie.Block}, Union{Figure, Scene}, Any, Dict, Any},
-                     Legend, fig_or_scene, args, kwdict, bbox; kwdict_complete)
-        rounded_legend!(leg; radius = cornerradius)
-        return leg
-    end
-
     function round_tick_caps!(ax::Axis)
-        # Spines, grid lines, and opposite-spine lines must stay butt-capped so the
-        # frame corners meet cleanly. Tick lines (including minor and mirrored ticks)
-        # can use round caps. Mirrored tick plots are not stored in ax.elements by
-        # Makie, so collect every other LineSegments in the block scene as a tick.
+        # Spines, grid lines, and opposite-spine lines must stay butt-capped so the frame corners meet cleanly, tick lines (including minor and mirrored ticks) can use round caps
         non_tick = Set{Any}()
         for key in (:xgridlines, :xminorgridlines, :ygridlines, :yminorgridlines, :xoppositeline, :yoppositeline)
             haskey(ax.elements, key) && push!(non_tick, ax.elements[key])
@@ -127,10 +115,31 @@ module InformationGeometryMakieExt
         end
         return ax
     end
-    function Makie._block(::Type{Axis}, fig_or_scene::Union{Figure,Scene}, args, kwdict::Dict, bbox; kwdict_complete = false)
-        ax = invoke(Makie._block, Tuple{Type{<:Makie.Block}, Union{Figure, Scene}, Any, Dict, Any}, Axis, fig_or_scene, args, kwdict, bbox; kwdict_complete)
-        round_tick_caps!(ax)
-        return ax
+    # Installing these methods at package load would monkey-patch Makie's global
+    # block construction for everyone who loads Makie and InformationGeometry.
+    # Define them only when the user explicitly opts in via adapted_aog_theme.
+    const _block_overrides_installed = Ref(false)
+    function _install_block_overrides!()
+        _block_overrides_installed[] && return nothing
+        @eval begin
+            # Every Legend construction funnels through this method. Intercepting it here
+            # makes rounded legend corners the default without replacing initialize_block!.
+            function Makie._block(::Type{Legend}, fig_or_scene::Union{Figure, Scene}, args, kwdict::Dict, bbox; kwdict_complete = false, cornerradius = 3)
+                leg = invoke(Makie._block,
+                             Tuple{Type{<:Makie.Block}, Union{Figure, Scene}, Any, Dict, Any},
+                             Legend, fig_or_scene, args, kwdict, bbox; kwdict_complete)
+                rounded_legend!(leg; radius = cornerradius)
+                return leg
+            end
+
+            function Makie._block(::Type{Axis}, fig_or_scene::Union{Figure,Scene}, args, kwdict::Dict, bbox; kwdict_complete = false)
+                ax = invoke(Makie._block, Tuple{Type{<:Makie.Block}, Union{Figure, Scene}, Any, Dict, Any}, Axis, fig_or_scene, args, kwdict, bbox; kwdict_complete)
+                round_tick_caps!(ax)
+                return ax
+            end
+        end
+        _block_overrides_installed[] = true
+        return nothing
     end
 
 
