@@ -74,9 +74,9 @@ DMU = DataModel(DSU, (x,p)->p[1], [0.1])
 @test sum(InformationGeometry.yInvCovProper(DMU, MLE(DMU))) ≈ NU * θU^2
 expectedIIμ = fill((θU^4 + 6) / (θU * (θU^4 + 2)), NU)
 expectedIIΛ = -4θU^4 / (θU^4 + 2) * Matrix{Float64}(I,NU,NU) - θU^4 * ones(NU,NU)
-@test SFFNormSquared(DMU, MLE(DMU)) ≈ AmbientMetric(
+@test SFFNormSquared(DMU, MLE(DMU); AmbientConnection=:LeviCivita) ≈ AmbientMetric(
     InformationGeometry.yInvCovProper(DMU), (expectedIIμ, expectedIIΛ)) / FisherMetric(DMU, MLE(DMU))[1]^2
-IIμ, IIΛ = SecondFundamentalForm(DMU, MLE(DMU))
+IIμ, IIΛ = SecondFundamentalForm(DMU, MLE(DMU); AmbientConnection=:LeviCivita)
 @test IIμ[1,1] ≈ expectedIIμ
 @test IIΛ[1,1] ≈ expectedIIΛ
 # @test size(IIμ) == (NU, 1, 1) && size(IIΛ) == (NU, NU, 1, 1)

@@ -199,26 +199,32 @@ RicciScalar(Metric::Function, θ::AbstractVector{<:Number}; kwargs...) = tr(tran
 
 ## For computing extrinsic curvature
 """
-    SecondFundamentalForm(DM::AbstractDataModel, mle::AbstractVector; ADmode::Val=Val(:ForwardDiff), g::AbstractMatrix=FisherMetric(DM, mle))
+    SecondFundamentalForm(DM::AbstractDataModel, mle::AbstractVector; AmbientConnection::Symbol=:Exponential, ADmode::Val=Val(:ForwardDiff), g::AbstractMatrix=FisherMetric(DM, mle))
 Second fundamental form of the embedding of the parameter manifold into the ambient data space for data with fixed known Gaussian uncertainties and for data with simultaneously estimated data covariance, where the embedding map is extended to H(θ) = (h(θ), Λ(θ)) with the parameter-dependent inverse data covariance Λ = Σ⁻¹(θ).
 Measures how strongly tangent vectors to the embedded model manifold fail to stay tangent under parallel transport with respect to the ambient connection, i.e. extrinsic curvature.
 For estimated uncertainties, the returned tuple contains the mean and covariance contributions `(IIμ, IIΛ)`, whereas for fixed uncertainties the mean contribution with `II[i,j]::AbstractVector` is returned.
+For `AbstractConditionGrid`s, fixed known uncertainties and `DataSetUncertain` conditions may be combined: ambient vectors concatenate the conditions in `Conditions(DM)` order, and the tangent projection uses the joint metric and derivatives with respect to the outer parameters, including nonlinear parameter transformations.
+The ambient connection is the product of the conditions' connections: fixed-uncertainty blocks have no precision contribution, and estimated-uncertainty blocks do not introduce cross-condition precision components.
+The squared norm splits over these jointly projected condition blocks, not generally over the standalone second fundamental forms of the individual conditions. In all cases, the metric must be induced by the data embedding (without prior contributions) for this projection to be normal.
+
 Currently, the case of simultaneously estimated uncertainties is only supported for `DataSetUncertain`; other data types with parameter-dependent variance (e.g. `UnknownVarianceDataSet`, whose ambient space also contains an x-block since the x-values are fitted parameters) are not supported yet.
-Omitting offdiagonal, i.e. mixed mean-covariance contribution to second fundamental form since metric always has block-diagonal form for Gaussian ambient space.
+`AmbientConnection` selects `:Exponential` (default), `:Mixture` or `:LeviCivita`. For each estimated-uncertainty condition, the ambient space is the full Gaussian family in mean–precision coordinates: the ambient connection terms are added to both coordinate Hessians before Fisher-orthogonal projection. Precision components within each condition can be dense even for diagonal data covariance.
+For fixed uncertainties, the ambient space is the fixed-covariance mean family, where all three connections coincide. The connection keyword is also accepted by the SFF-based curvature computations.
+The default changes estimated-uncertainty results relative to the former projection of raw coordinate Hessians, which omitted the ambient connection terms.
 """
-function SecondFundamentalForm(DM::AbstractDataModel, mle::AbstractVector=MLE(DM); ADmode::Val=Val(:ForwardDiff), EmbeddingFn::Function=p -> EmbeddingMap(DM,p), Inverter::Function=inv,
+function SecondFundamentalForm(DM::AbstractDataModel, mle::AbstractVector=MLE(DM); AmbientConnection::Symbol=:Exponential, ADmode::Val=Val(:ForwardDiff), EmbeddingFn::Function=p -> EmbeddingMap(DM,p), Inverter::Function=inv,
                         g::AbstractMatrix=FisherMetric(DM, mle), g⁻¹::AbstractMatrix=Inverter(g), yInvCovGenerator::Function=p->yInvCovProper(DM, p), Σ⁻¹::AbstractMatrix{<:Number}=yInvCovGenerator(mle), kwargs...)
-    Result = _SecondFundamentalForm(Data(DM), EmbeddingFn, mle, g⁻¹, Σ⁻¹; yInvCovGenerator, ADmode, Inverter, kwargs...)
-    # # Don't unpack in the future?
-    # @inline Unpacker(Res::AbstractArray) = Res
-    # @inline Unpacker(Res::Tuple) = ((II_μ, II_Λ) = Res;   (stack(II_μ), stack(Matrix.(II_Λ))))
-    # Unpacker(Result)
+    _SecondFundamentalForm(Data(DM), EmbeddingFn, mle, g⁻¹, Σ⁻¹; AmbientConnection, yInvCovGenerator, ADmode, Inverter, kwargs...)
 end
 
-function SecondFundamentalForm(CG::AbstractConditionGrid, mle::AbstractVector=MLE(CG); ADmode::Val=Val(:ForwardDiff), EmbeddingFn::Function=p -> EmbeddingMap(CG,p), Inverter::Function=inv,
+function SecondFundamentalForm(CG::AbstractConditionGrid, mle::AbstractVector=MLE(CG); AmbientConnection::Symbol=:Exponential, ADmode::Val=Val(:ForwardDiff), EmbeddingFn::Function=p -> EmbeddingMap(CG,p), Inverter::Function=inv,
                         g::AbstractMatrix=FisherMetric(CG, mle), g⁻¹::AbstractMatrix=Inverter(g), yInvCovGenerator::Function=p->yInvCovProper(CG, p), Σ⁻¹::AbstractMatrix{<:Number}=yInvCovGenerator(mle), kwargs...)
-    HasEstimatedUncertainties(CG) && throw(ArgumentError("SecondFundamentalForm: ConditionGrids with estimated uncertainties are not supported yet."))
-    _SecondFundamentalFormFixedUncert(EmbeddingFn, mle, g⁻¹, Σ⁻¹; ADmode, kwargs...)
+    # AmbientConnection ∈ (:LeviCivita, :Exponential, :Mixture) || throw(ArgumentError("Unknown AmbientConnection=$AmbientConnection; expected :LeviCivita, :Exponential, or :Mixture."))
+    !HasEstimatedUncertainties(CG) && return _SecondFundamentalFormFixedUncert(EmbeddingFn, mle, g⁻¹, Σ⁻¹; ADmode, kwargs...)
+    all(DM -> !HasEstimatedUncertainties(DM) || Data(DM) isa DataSetUncertain, Conditions(CG)) ||
+        throw(ArgumentError("SecondFundamentalForm: estimated uncertainties are only supported for DataSetUncertain conditions."))
+    ConnectionTerm = (Λ,V,W,Σ; kwargs...) -> _SecondFundamentalFormConnectionTerm(CG, Λ, V, W, Σ; kwargs...)
+    _SecondFundamentalFormEstimatedUncert(EmbeddingFn, mle, g⁻¹, Σ⁻¹; AmbientConnection, yInvCovGenerator, ADmode, Inverter, ConnectionTerm, kwargs...)
 end
 
 function _SecondFundamentalForm(::AbstractFixedUncertaintyDataSet, EmbeddingFn::Function, mle::AbstractVector, g⁻¹::AbstractMatrix, Σ⁻¹::AbstractMatrix; kwargs...)
@@ -263,13 +269,65 @@ function _AmbientMetric(Λ::AbstractMatrix, Λ⁻¹::AbstractMatrix, μ1::Abstra
     transpose(μ1) * Λ * μ2 .+ tr(Λ⁻¹ * λ1 * Λ⁻¹ * λ2) ./ 2
 end
 
+
+"""
+    AmbientConnectionTerm(Λ::AbstractMatrix, V::Tuple, W::Tuple=V, Λ⁻¹::AbstractMatrix=inv(Λ); AmbientConnection::Symbol=:Exponential)
+Returns the contracted ambient Christoffel term `Γ(V,W)` of the full Gaussian family in mean–precision coordinates, where `V = (u,U)` and `W = (v,VΛ)` are ambient tangent vectors.
+The available connections are `:LeviCivita`, `:Exponential` (affine in `(Λ*μ, -Λ/2)`), and `:Mixture` (affine in `(μ, Λ⁻¹ + μ*μ')`).
+Writing `Σ = Λ⁻¹`, `L = Σ*(U*v + VΛ*u)`, and `K = U*Σ*VΛ + VΛ*Σ*U + Λ*(u*v' + v*u')*Λ`, their corrections are `(L/2, -K/2)`, `(L, 0)`, and `(0, -K)`, respectively (for real tangent vectors).
+This is a coordinate-dependent connection term rather than a coordinate-independent tensor. Its precision component may be dense even when all precision inputs are diagonal.
+"""
+function AmbientConnectionTerm(Λ::AbstractMatrix, V::Tuple{<:AbstractVector,<:AbstractMatrix}, W::Tuple{<:AbstractVector,<:AbstractMatrix}=V, Λ⁻¹::AbstractMatrix=inv(Λ); AmbientConnection::Symbol=:Exponential)
+    AmbientConnection ∈ (:LeviCivita, :Exponential, :Mixture) || throw(ArgumentError("Unknown AmbientConnection=$AmbientConnection; expected :LeviCivita, :Exponential, or :Mixture."))
+    if AmbientConnection === :Exponential
+        _AmbientConnectionTermExponential(Λ, Λ⁻¹, V..., W...)
+    elseif AmbientConnection === :Mixture
+        _AmbientConnectionTermMixture(Λ, Λ⁻¹, V..., W...)
+    else
+        _AmbientConnectionTermLeviCivita(Λ, Λ⁻¹, V..., W...)
+    end
+end
+
+function _AmbientConnectionTermExponential(Λ::AbstractMatrix, Σ::AbstractMatrix, u::AbstractVector, U::AbstractMatrix, v::AbstractVector, V::AbstractMatrix)
+    (Σ * (U * v + V * u), zero(Λ))
+end
+function _AmbientConnectionTermMixture(Λ::AbstractMatrix, Σ::AbstractMatrix, u::AbstractVector, U::AbstractMatrix, v::AbstractVector, V::AbstractMatrix)
+    (zero(u), -(U * Σ * V + V * Σ * U + Λ * (u * transpose(v) + v * transpose(u)) * Λ))
+end
+function _AmbientConnectionTermLeviCivita(Λ::AbstractMatrix, Σ::AbstractMatrix, u::AbstractVector, U::AbstractMatrix, v::AbstractVector, V::AbstractMatrix)
+    Γeμ, ΓeΛ = _AmbientConnectionTermExponential(Λ, Σ, u, U, v, V)
+    Γmμ, ΓmΛ = _AmbientConnectionTermMixture(Λ, Σ, u, U, v, V)
+    ((Γeμ .+ Γmμ) ./ 2, (ΓeΛ .+ ΓmΛ) ./ 2)
+end
+
 ## Extrinsic curvature for data with simultaneously estimated uncertainties, where the embedding map is
 ## extended to H(θ) = (h(θ), Λ(θ)) with the parameter-dependent inverse data covariance Λ = Σ⁻¹(θ).
 ## Tuples (μ, λ) of an ambient vector and matrix are tangent vectors to this extended ambient space.
 ## NB: Dispatch restricted to DataSetUncertain since for UnknownVarianceDataSet the x-values are
 ## fitted parameters as well, i.e. the ambient space also contains an x-block with parameter-dependent
 ## metric, which the formulas below (single y-block with metric Σ⁻¹(θ)) do not account for.
-function _SecondFundamentalForm(::DataSetUncertain, EmbeddingFn::Function, mle::AbstractVector, g⁻¹::AbstractMatrix, Σ⁻¹::AbstractMatrix; ADmode::Val=Val(:ForwardDiff), yInvCovGenerator::Function=identity, Inverter::Function=inv, kwargs...)
+function _SecondFundamentalForm(::DataSetUncertain, EmbeddingFn::Function, mle::AbstractVector, g⁻¹::AbstractMatrix, Σ⁻¹::AbstractMatrix; AmbientConnection::Symbol=:Exponential, ADmode::Val=Val(:ForwardDiff), yInvCovGenerator::Function=identity, Inverter::Function=inv, kwargs...)
+    _SecondFundamentalFormEstimatedUncert(EmbeddingFn, mle, g⁻¹, Σ⁻¹; AmbientConnection, ADmode, yInvCovGenerator, Inverter, kwargs...)
+end
+
+# Use the product connection, rather than the full joint Gaussian connection,
+# to keep fixed-covariance blocks fixed and distinct conditions independent.
+function _SecondFundamentalFormConnectionTerm(CG::AbstractConditionGrid, Λ::AbstractMatrix, V::Tuple, W::Tuple, Σ::AbstractMatrix; kwargs...)
+    T = promote_type(eltype(Λ), eltype(Σ), eltype(V[1]), eltype(V[2]), eltype(W[1]), eltype(W[2]))
+    Γμ = zeros(T, length(V[1]));    ΓΛ = zeros(T, size(Λ));    offset = 0
+    for DM in Conditions(CG)
+        inds = offset+1:offset+DataspaceDim(DM)
+        if HasEstimatedUncertainties(DM)
+            v = (view(V[1], inds), view(V[2], inds, inds))
+            w = (view(W[1], inds), view(W[2], inds, inds))
+            μ, λ = AmbientConnectionTerm(view(Λ, inds, inds), v, w, view(Σ, inds, inds); kwargs...)
+            Γμ[inds] .= μ;    ΓΛ[inds,inds] .= λ
+        end
+        offset += length(inds)
+    end;    (Γμ, ΓΛ)
+end
+
+function _SecondFundamentalFormEstimatedUncert(EmbeddingFn::Function, mle::AbstractVector, g⁻¹::AbstractMatrix, Σ⁻¹::AbstractMatrix; AmbientConnection::Symbol=:Exponential, ADmode::Val=Val(:ForwardDiff), yInvCovGenerator::Function=identity, Inverter::Function=inv, ConnectionTerm::Function=AmbientConnectionTerm, kwargs...)
     @boundscheck @assert length(mle) == size(g⁻¹,1) == size(g⁻¹,2)
     @inline GetFirstDerivative(yInvCovGenerator::Function, mle::AbstractVector, ::Diagonal) = GetJac(ADmode, p->yInvCovGenerator(p).diag)(mle)
     @inline GetFirstDerivative(yInvCovGenerator::Function, mle::AbstractVector, ::AbstractVector) = GetJac(ADmode, yInvCovGenerator)(mle)
@@ -281,37 +339,22 @@ function _SecondFundamentalForm(::DataSetUncertain, EmbeddingFn::Function, mle::
     J = GetJac(ADmode, EmbeddingFn)(mle);    H = GetDoubleJac(ADmode, EmbeddingFn, length(mle), size(Σ⁻¹,1))(mle);    Σ = Inverter(Σ⁻¹)
     ∂Σ⁻¹ = GetFirstDerivative(yInvCovGenerator, mle, Σ⁻¹);    ∂∂Σ⁻¹ = GetSecondDerivative(yInvCovGenerator, mle, Σ⁻¹)
 
-    @inline function AddCovarianceContributionsToQ!(Q::AbstractArray{<:Number,3}, Σ::AbstractMatrix, ∂Σ⁻¹::AbstractMatrix, ∂∂Σ⁻¹::AbstractArray{<:Number,3})
-        @tullio Q[n,i,j] += 0.5 * Σ[c,e] * ∂Σ⁻¹[e,n] * Σ[e,c] * ∂∂Σ⁻¹[c,i,j]
-    end
-    @inline function AddCovarianceContributionsToQ!(Q::AbstractArray{<:Number,3}, Σ::AbstractMatrix, ∂Σ⁻¹::AbstractArray{<:Number,3}, ∂∂Σ⁻¹::AbstractArray{<:Number,4})
-        @tullio Q[n,i,j] += 0.5 * Σ[c,e] * ∂Σ⁻¹[e,f,n] * Σ[f,d] * ∂∂Σ⁻¹[d,c,i,j]
-    end
-    ## Multi-term @tullio right-hand sides are mishandled by Tullio so subtractions must be assembled via plain array arithmetic as done here
-    @inline function SFF_Λ(Q::AbstractArray{<:Number,3}, g⁻¹::AbstractMatrix, ∂Σ⁻¹::AbstractMatrix, ∂∂Σ⁻¹::AbstractArray{<:Number,3})
-        @tullio TΛ[b,i,j] := ∂Σ⁻¹[b,k] * g⁻¹[k,n] * Q[n,i,j]
-        ∂∂Σ⁻¹ .- TΛ
-    end
-    @inline function SFF_Λ(Q::AbstractArray{<:Number,3}, g⁻¹::AbstractMatrix, ∂Σ⁻¹::AbstractArray{<:Number,3}, ∂∂Σ⁻¹::AbstractArray{<:Number,4})
-        @tullio TΛ[a,b,i,j] := ∂Σ⁻¹[a,b,k] * g⁻¹[k,n] * Q[n,i,j]
-        ∂∂Σ⁻¹ .- TΛ
-    end
-
-    @tullio Q[n,i,j] := J[c,n] * Σ⁻¹[c,d] * H[d,i,j]
-    AddCovarianceContributionsToQ!(Q, Σ, ∂Σ⁻¹, ∂∂Σ⁻¹)
-
-    @tullio Tμ[a,i,j] := J[a,k] * g⁻¹[k,n] * Q[n,i,j]
-    II_μ = H .- Tμ
-    II_Λ = SFF_Λ(Q, g⁻¹, ∂Σ⁻¹, ∂∂Σ⁻¹)
-
-    (
-        [view(II_μ, :, i, j) for i in axes(II_μ,2), j in axes(II_μ,3)],
-        if II_Λ isa AbstractArray{<:Number,3}
-            [Diagonal(view(II_Λ, :, i, j)) for i in axes(II_Λ,2), j in axes(II_Λ,3)]
-        else
-            [view(II_Λ, :, :, i, j) for i in axes(II_Λ,3), j in axes(II_Λ,4)]
-        end
-    )
+    k = length(mle)
+    Tangents = [(view(J, :, n), ∂Σ⁻¹ isa AbstractMatrix ? Diagonal(view(∂Σ⁻¹, :, n)) : view(∂Σ⁻¹, :, :, n)) for n in 1:k]
+    T = promote_type(eltype(J), eltype(H), eltype(Σ⁻¹), eltype(Σ), eltype(∂Σ⁻¹), eltype(∂∂Σ⁻¹), eltype(g⁻¹))
+    II_μ = Matrix{Vector{T}}(undef, k, k);    II_Λ = Matrix{Matrix{T}}(undef, k, k)
+    for i in 1:k, j in 1:k
+        Γμ, ΓΛ = ConnectionTerm(Σ⁻¹, Tangents[i], Tangents[j], Σ; AmbientConnection)
+        # Construct both blocks of the ambient covariant Hessian explicitly.
+        Aμ = view(H, :, i, j) .+ Γμ
+        HΛ = ∂∂Σ⁻¹ isa AbstractArray{<:Number,3} ? Diagonal(view(∂∂Σ⁻¹, :, i, j)) : view(∂∂Σ⁻¹, :, :, i, j)
+        AΛ = HΛ + ΓΛ
+        # Project the corrected acceleration, not the raw coordinate Hessian.
+        Q = [AmbientMetric(Σ⁻¹, Tangents[n], (Aμ, AΛ), Σ) for n in 1:k]
+        γ = g⁻¹ * Q
+        II_μ[i,j] = Aμ .- J * γ
+        II_Λ[i,j] = AΛ .- sum(γ[n] * Tangents[n][2] for n in 1:k)
+    end;    (II_μ, II_Λ)
 end
 
 
