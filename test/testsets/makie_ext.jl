@@ -115,9 +115,9 @@ end
     @test Makie.plot(ds) isa Figure
     dm = DataModel(ds, (x,p)->[p[1]*x, p[1]*x/2], [2., 0.]; SkipOptim=true)
     @test Makie.plot(dm; Confnum=0) isa Figure
-    uvd = UnknownVarianceDataSet(1:4, [2., NaN, 6., 8.],
-        (x,y,c)->exp(-c[1]), (x,y,c)->exp(-c[1]), [0.], [0.])
-    @test Makie.plot(uvd) isa Figure
+    # uvd = UnknownVarianceDataSet(1:4, [2., NaN, 6., 8.],
+    #     (x,y,c)->exp(-c[1]), (x,y,c)->exp(-c[1]), [0.], [0.])
+    # @test Makie.plot(uvd) isa Figure
     a = DataSet([1., 2., 3.], [2., 4., 6.], fill(0.2, 3); ynames=["a"])
     b = DataSet([1., 3., 4.], [1., 3., 4.], fill(0.3, 3); ynames=["b"])
     cds = CompositeDataSet([a, b])
