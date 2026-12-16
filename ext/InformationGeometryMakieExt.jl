@@ -14,7 +14,7 @@ module InformationGeometryMakieExt
     """
     function InformationGeometry.adapted_aog_theme(; fonts = [Makie.to_font("Fira Sans-Medium"), Makie.to_font("Fira Sans-Regular"), Makie.to_font("Fira Sans-Light")],
                         boldfont = first(fonts), mediumfont = fonts[2], lightfont = last(fonts), legendbackgroundalpha = 0.4, legendfontsize = 12, # default size otherwise is 14
-                        figure_padding = 6,
+                        figure_padding = 6, px_per_unit = 5.0,
                         xgridvisible = true, ygridvisible = true, zgridvisible = false,
                         color = Makie.wong_colors(), colormap = Makie.Reverse(:deep), marker = :circle,
                         backgroundcolor = :white, textcolor = :black, 
@@ -48,7 +48,7 @@ module InformationGeometryMakieExt
             xtickcolor = framecolor, ytickcolor = framecolor, xminortickcolor = framecolor, yminortickcolor = framecolor,
             xticklabelfont = lightfont, yticklabelfont = lightfont, xticklabelcolor = ticklabelcolor, yticklabelcolor = ticklabelcolor, 
             xlabelfont = mediumfont, ylabelfont = mediumfont, xlabelcolor = textcolor, ylabelcolor = textcolor,
-            titlefont = boldfont, titlecolor = textcolor, backgroundcolor,
+            titlefont = boldfont, titlecolor = ticklabelcolor, backgroundcolor,
         )
         Axis3 = (
             protrusions = 55, # to include label on z axis, should be fixed in Makie
@@ -59,31 +59,32 @@ module InformationGeometryMakieExt
             xtickcolor = framecolor, ytickcolor = framecolor, ztickcolor = framecolor,
             xticklabelfont = lightfont, yticklabelfont = lightfont, zticklabelfont = lightfont, xticklabelcolor = ticklabelcolor, yticklabelcolor = ticklabelcolor, zticklabelcolor = ticklabelcolor, 
             xlabelfont = mediumfont, ylabelfont = mediumfont, zlabelfont = mediumfont, xlabelcolor = textcolor, ylabelcolor = textcolor, zlabelcolor = textcolor, 
-            titlefont = boldfont, titlecolor = textcolor, backgroundcolor,
+            titlefont = boldfont, titlecolor = ticklabelcolor, backgroundcolor,
         )
         Legend = (
             framevisible = true, # also enables the background rectangle
             framewidth = 0,
             gridshalign = :left,
-            padding = (2.0f0, 2.0f0, 2.0f0, 2.0f0),
-            labelfont = lightfont, labelcolor = textcolor, labelsize = legendfontsize,
-            titlefont = boldfont, titlecolor = textcolor, titlesize = legendfontsize,
+            padding = (3.0f0, 3.0f0, 3.0f0, 3.0f0),
+            labelfont = lightfont, labelcolor = ticklabelcolor, labelsize = legendfontsize,
+            titlefont = boldfont, titlecolor = ticklabelcolor, titlesize = legendfontsize,
             backgroundcolor = Makie.to_color((Makie.to_color(backgroundcolor), legendbackgroundalpha)), framecolor,
         )
         Colorbar = (
             flip_vertical_label = true,
             spinewidth = 0,
             ticklabelfont = lightfont, ticklabelcolor = ticklabelcolor,
-            labelfont = mediumfont, labelcolor = textcolor,
+            labelfont = mediumfont, labelcolor = ticklabelcolor,
         )
         return (;
             linecap=:round, joinstyle=:round, backgroundcolor, textcolor, size, figure_padding,
+            CairoMakie = (; px_per_unit),
             fonts = (; regular = lightfont, bold = boldfont), 
             marker, colormap, linecolor, markercolor, patchcolor, palette, BoxPlot, Scatter, Violin, LineSegments, Axis, Axis3, Legend, Colorbar,
         )
     end
 
-    function rounded_legend!(leg::Legend; radius = 4, segments = 12)
+    function rounded_legend!(leg::Legend; radius = 3, segments = 12)
         # Hide the rectangular background Makie draws by default.
         leg.scene.plots[1].visible[] = false
         # Track the legend's layout rectangle and turn it into a rounded polygon.
@@ -298,8 +299,9 @@ module InformationGeometryMakieExt
         end
         vals
     end
-    ymask(DS) = DS isa Union{DataSetUncertain,UnknownVarianceDataSet} ? DS.datakeep : nothing
-    xmask(DS) = DS isa UnknownVarianceDataSet ? DS.xdatakeep : nothing
+    ymask(DS::Union{DataSetUncertain,UnknownVarianceDataSet}) = DS.datakeep
+    ymask(DS::AbstractDataSet) = nothing
+    xmask(DS::AbstractDataSet) = nothing
     datamatrix(x::AbstractMatrix) = x
     datamatrix(x::AbstractVector) = Unpack(x)
 
