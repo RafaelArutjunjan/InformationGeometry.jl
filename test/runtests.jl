@@ -62,6 +62,10 @@ end
     include("testsets/parameterprofiles.jl")
 end
 
+@safetestset "Makie extension" begin
+    include("testsets/makie_ext.jl")
+end
+
 @safetestset "Numerical Helper Functions" begin 
     include("testsets/numerical_helper_functions.jl")
 end

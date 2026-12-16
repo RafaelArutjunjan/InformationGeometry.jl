@@ -49,6 +49,38 @@ as compared with plotting both in one:
 plot(DM122, MLE(DM122); Confnum=1, Validation=false)
 ```
 
+### Makie
+
+Loading Makie (or a backend such as CairoMakie) activates the Makie extension.
+Use the qualified `Makie.plot` when Plots.jl is also loaded:
+
+```julia
+using InformationGeometry, CairoMakie
+Makie.plot(Data(DM); ConfnumData=2)
+Makie.plot(DM; Confnum=[1, 2], ConfnumData=1)
+Makie.plot(DM, :Individual; Confnum=0)
+Makie.plot(CG; ConditionNames=[:control, :treated], Confnum=1)
+Makie.plot(profiles; Interpolate=true)
+Makie.plot(profiles, :PlotParameterTrajectories; idxs=(1, 2))
+Makie.plot(multistart; StepTol=1e-3)                 # waterfall
+Makie.plot(multistart, :StepAnalysis; st=:boxplot)    # or :dotplot, :violin
+Makie.plot(multistart, :StochasticProfiles)
+Makie.plot(multistart, :SubspaceProjection; idxs=(1, 2))
+```
+
+The extension leaves Makie's global theme and block construction untouched when
+loaded. Opt in to the InformationGeometry styling (theme, rounded legends, and
+round tick caps) by calling `adapted_aog_theme`. Its outer figure padding is
+configurable through the `figure_padding` keyword (a number or `(left, right,
+bottom, top)`):
+
+```julia
+Makie.set_theme!(; InformationGeometry.adapted_aog_theme(; figure_padding=8)...)
+```
+
+Call this once at top level before creating figures.
+
+
 ### Residuals
 
 
