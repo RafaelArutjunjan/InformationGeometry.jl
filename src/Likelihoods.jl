@@ -264,21 +264,21 @@ function GetScoreFn(DS::AbstractDataSet, model::ModelOrFunction, dmodel::ModelOr
         ADS, ADS! = if UseCachedConfig && ADmode isa Val{:ForwardDiff}
             BaseLikelihood(θ::AbstractVector{<:Number}) = LogLikelihoodFn(θ; Kwargs...)
             ForwardCfg = Ref{Union{Nothing,ForwardDiff.GradientConfig}}(nothing)
-            ForwardCfgLen = Ref(0)
+            ForwardCfgType = Ref{Type}(Nothing);    ForwardCfgLen = Ref(0)
+            # Tag and buffers of config are specific to type and length of θ, i.e. must be rebuilt when switching e.g. from Float64 to Dual.
+            function _GetForwardCfg(θ::AbstractVector{<:Number})
+                if ForwardCfgType[] !== typeof(θ) || ForwardCfgLen[] != length(θ)
+                    ForwardCfg[] = ForwardDiff.GradientConfig(BaseLikelihood, θ)
+                    ForwardCfgType[] = typeof(θ);    ForwardCfgLen[] = length(θ)
+                end
+                ForwardCfg[]
+            end
 
             function _ForwardDiffScore(θ::AbstractVector{<:Number})
-                if isnothing(ForwardCfg[]) || ForwardCfgLen[] != length(θ)
-                    ForwardCfg[] = ForwardDiff.GradientConfig(BaseLikelihood, θ)
-                    ForwardCfgLen[] = length(θ)
-                end
-                ForwardDiff.gradient(BaseLikelihood, θ, ForwardCfg[])
+                ForwardDiff.gradient(BaseLikelihood, θ, _GetForwardCfg(θ))
             end
             function _ForwardDiffScore!(dl::AbstractVector{<:Number}, θ::AbstractVector{<:Number})
-                if isnothing(ForwardCfg[]) || ForwardCfgLen[] != length(θ)
-                    ForwardCfg[] = ForwardDiff.GradientConfig(BaseLikelihood, θ)
-                    ForwardCfgLen[] = length(θ)
-                end
-                ForwardDiff.gradient!(dl, BaseLikelihood, θ, ForwardCfg[])
+                ForwardDiff.gradient!(dl, BaseLikelihood, θ, _GetForwardCfg(θ))
             end
             _ForwardDiffScore, _ForwardDiffScore!
         else
@@ -343,21 +343,21 @@ function GetFisherInfoFn(DS::AbstractDataSet, model::ModelOrFunction, dmodel::Mo
         F, F! = if UseCachedConfig && ADmode isa Val{:ForwardDiff}
             BaseNegLikelihood(θ::AbstractVector{<:Number}) = NL(θ; Kwargs...)
             ForwardCfg = Ref{Union{Nothing,ForwardDiff.HessianConfig}}(nothing)
-            ForwardCfgLen = Ref(0)
+            ForwardCfgType = Ref{Type}(Nothing);    ForwardCfgLen = Ref(0)
+            # Tag and buffers of config are specific to type and length of θ, i.e. must be rebuilt when switching e.g. from Float64 to Dual.
+            function _GetForwardCfg(θ::AbstractVector{<:Number})
+                if ForwardCfgType[] !== typeof(θ) || ForwardCfgLen[] != length(θ)
+                    ForwardCfg[] = ForwardDiff.HessianConfig(BaseNegLikelihood, θ)
+                    ForwardCfgType[] = typeof(θ);    ForwardCfgLen[] = length(θ)
+                end
+                ForwardCfg[]
+            end
 
             function _ForwardDiffFisher(θ::AbstractVector{<:Number})
-                if isnothing(ForwardCfg[]) || ForwardCfgLen[] != length(θ)
-                    ForwardCfg[] = ForwardDiff.HessianConfig(BaseNegLikelihood, θ)
-                    ForwardCfgLen[] = length(θ)
-                end
-                ForwardDiff.hessian(BaseNegLikelihood, θ, ForwardCfg[])
+                ForwardDiff.hessian(BaseNegLikelihood, θ, _GetForwardCfg(θ))
             end
             function _ForwardDiffFisher!(M::AbstractMatrix{<:Number}, θ::AbstractVector{<:Number})
-                if isnothing(ForwardCfg[]) || ForwardCfgLen[] != length(θ)
-                    ForwardCfg[] = ForwardDiff.HessianConfig(BaseNegLikelihood, θ)
-                    ForwardCfgLen[] = length(θ)
-                end
-                ForwardDiff.hessian!(M, BaseNegLikelihood, θ, ForwardCfg[])
+                ForwardDiff.hessian!(M, BaseNegLikelihood, θ, _GetForwardCfg(θ))
             end
             _ForwardDiffFisher, _ForwardDiffFisher!
         else
