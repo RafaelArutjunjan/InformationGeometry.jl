@@ -462,6 +462,15 @@ InformationGeometry.NegateBoth(f::Despecialize) = Despecialize(NegateBoth(f.f))
 ObjectiveKwargs(nllh::Function, (grad!, grad), (FIM!, FIM), (hess!, hess)) = (; LogLikelihoodFn=Despecialize(Negate(nllh)), ScoreFn=Despecialize(MergedMethods(Negate(grad), Negate!!(grad!))),
     FisherInfoFn=Despecialize(MergedMethods(FIM, FIM!)), CostHessianFn=Despecialize(MergedMethods(hess, hess!)))
 
+# M.name is only the name of the folder containing the yaml file (e.g. "v1"), therefore prefer the model name from the SBML file.
+# Fall back to M.name if there is no symbolic system or if its name is a placeholder or was generated automatically
+function GetPEtabModelName(M::PEtabModel)
+    M.sys isa ModelingToolkitBase.AbstractSystem || return Symbol(M.name)
+    S = string(nameof(M.sys))
+    (isempty(S) || S == "SBML_model" || occursin('#', S)) ? Symbol(M.name) : Symbol(S)
+end
+GetPEtabModelName(P::PEtabODEProblem) = GetPEtabModelName(P.model_info.model)
+
 InformationGeometry.ConditionGrid(M::PEtabModel; kwargs...) = ConditionGrid(PEtabODEProblem(M); kwargs...)
 function InformationGeometry.ConditionGrid(P::PEtabODEProblem, Mle::AbstractVector=MLE(P); ADmode::Val=Val(:ForwardDiff), SkipOptim::Bool=true, FixedError::Bool=true, verbose::Bool=false, SortConditions::Bool=false, 
                     pnames::AbstractVector{<:StringOrSymb}=InformationGeometry.GetNamesSymb(P.xnominal_transformed), BesselCorrection::Bool=false, kwargs...)
@@ -472,7 +481,7 @@ function InformationGeometry.ConditionGrid(P::PEtabODEProblem, Mle::AbstractVect
     # Since P is not specialized on, inferring through the dataset construction takes minutes instead of seconds
     DSs = Base.inferencebarrier(GetDataSets)(P; UniqueConds, FixedError, Mle, BesselCorrection)
     mle = convert(Vector, Mle);    Cube = HyperCube(P);    @assert mle ∈ Cube
-    GridKwargs = (; name=Symbol(P.model_info.model.name), SkipOptim, verbose, ObjectiveKwargs(P.nllh, (P.grad!, P.grad), (P.FIM!, P.FIM), (P.hess!, P.hess))..., kwargs...)
+    GridKwargs = (; name=GetPEtabModelName(P), SkipOptim, verbose, ObjectiveKwargs(P.nllh, (P.grad!, P.grad), (P.FIM!, P.FIM), (P.hess!, P.hess))..., kwargs...)
 
     ToModelMap(F::Function, DS::AbstractDataSet) = ModelMap(F, Cube, (1, ydim(DS), length(mle)); startp=mle, pnames, inplace=false, IsCustom=true)
     ## Use dedicated prediction jacobian for ADmode=Val(:ForwardDiff), otherwise (or if unsupported by the problem) generate dmodel from ADmode
