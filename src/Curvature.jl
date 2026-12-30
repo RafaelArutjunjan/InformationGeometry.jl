@@ -495,14 +495,14 @@ end
 
 ## Pre-whitening of II, more performant for large Σ⁻¹ with non-zero off-diagonal
 function EfronRicciCurvature2(II::AbstractMatrix{<:AbstractVector{<:Number}}, g::AbstractMatrix{<:Number}, g⁻¹::AbstractMatrix{<:Number}, Σ⁻¹::AbstractMatrix{<:Number}, ::Nothing=nothing, args...)
-    L = cholesky(Σ⁻¹).L;    IIw = [L * II[i,j] for i in axes(II,1), j in axes(II,2)]
+    U = cholesky(Σ⁻¹).U;    IIw = [U * II[i,j] for i in axes(II,1), j in axes(II,2)]
     H = EfronMeanCurvature(IIw, g, g⁻¹)
     @tullio Ric[i,j] := g⁻¹[a,b] * dot(IIw[i,a], IIw[j,b])
     map(IIij->dot(IIij, H), IIw) .- Ric
 end
 ## Pre-whitening of II, more performant for large Σ⁻¹ with non-zero off-diagonal
 function EfronRiemannCurvature2(II::AbstractMatrix{<:AbstractVector{<:Number}}, g::AbstractMatrix{<:Number}, g⁻¹::AbstractMatrix{<:Number}, Σ⁻¹::AbstractMatrix{<:Number}, ::Nothing=nothing, args...)
-    L = cholesky(Σ⁻¹).L;    IIw = [L * II[i,j] for i in axes(II,1), j in axes(II,2)]
+    U = cholesky(Σ⁻¹).U;    IIw = [U * II[i,j] for i in axes(II,1), j in axes(II,2)]
     @tullio Riem[i,j,k,l] := dot(IIw[i,k], IIw[j,l]) - dot(IIw[i,l], IIw[j,k])
 end
 

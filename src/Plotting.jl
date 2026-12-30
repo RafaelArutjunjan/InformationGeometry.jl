@@ -485,7 +485,7 @@ end
 
 function _PrepareEllipsePlot(pos::AbstractVector{<:Number}, cov::AbstractMatrix{<:Number}; N::Int=100)
     @assert length(pos) == size(cov,1) == size(cov,2)
-    C = cholesky(collect(cov)).U
+    C = cholesky(collect(cov)).L
     if length(pos) == 2
         M = Unpack([pos + C*[cos(α),sin(α)] for α in range(0, 2π; length=N)])
         @views M[:,1], M[:,2]
@@ -581,7 +581,7 @@ RecipesBase.@recipe function f(GDS::GeneralizedDataSet, xpositions::AbstractVect
     N = xdim(GDS) + ydim(GDS) == 2 ? 200 : 80
     seriescolor --> :blue
     for (x,σ) in ToEllipsoidTuples(GetMean(dist(GDS)),Sigma(dist(GDS)),dims(GDS))
-        A = ConfnumData .* (cholesky(collect(σ)).U * [cos.(range(0, 2π; length=N))'; sin.(range(0, 2π; length=N))'])
+        A = ConfnumData .* (cholesky(collect(σ)).L * [cos.(range(0, 2π; length=N))'; sin.(range(0, 2π; length=N))'])
         @series begin
             seriestype := :shape
             fillalpha --> 0.4

@@ -616,9 +616,9 @@ end
 Returns matrix which contains `N` many blocks of the matrix `M` along its diagonal.
 """
 function BlockMatrix(M::AbstractMatrix, N::Int)
-    Res = zeros(size(M,1)*N,size(M,2)*N)
+    Res = zeros(eltype(M), size(M,1)*N, size(M,2)*N)
     @inbounds for i in 1:N
-        Res[((i-1)*size(M,1) + 1):(i*size(M,1)),((i-1)*size(M,1) + 1):(i*size(M,1))] .= M
+        Res[((i-1)*size(M,1) + 1):(i*size(M,1)),((i-1)*size(M,2) + 1):(i*size(M,2))] .= M
     end;    Res
 end
 BlockMatrix(M::DiagonalType, N::Int) = Diagonal(repeat(M.diag, N))
