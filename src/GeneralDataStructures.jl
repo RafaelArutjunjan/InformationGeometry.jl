@@ -30,7 +30,7 @@ end
 HealthyCovariance(D::DiagonalType; kwargs...) = all(x->x>0, D.diag) ? D : throw("Given covariance Matrix has non-positive values on diagonal: $(D.diag)")
 # Interpret vector as uncertainties, therefore square before converting to Matrix
 HealthyCovariance(X::AbstractVector{<:Number}; kwargs...) = all(x->x>0, X) ? Diagonal(floatify(X).^2) : throw("Not all given uncertainties positive: $(X)")
-HealthyCovariance(X::AbstractVector{<:AbstractVector{<:Number}}; kwargs...) = Unwind(X)
+HealthyCovariance(X::AbstractVector{<:AbstractVector{<:Number}}; kwargs...) = HealthyCovariance(Unwind(X); kwargs...)
 
 
 
@@ -537,7 +537,9 @@ Given a tuple `Tup = (x,y,σ)`, with `σ` the standard deviation(s), this data p
 function AddDataPoint(DS::AbstractDataSet, Tup::Tuple{<:Union{Number,AbstractVector{<:Number}}, <:Union{Number,AbstractVector{<:Number}}, <:Union{Number,AbstractVector{<:Number}}}; kwargs...)
     @assert !(DS isa CompositeDataSet) "Cannot handle CompositeDataSets."
     @assert length(Tup[1]) == xdim(DS) && length(Tup[2]) == ydim(DS) && length(Tup[3]) == ydim(DS)
-    remake(DS; x=[xdata(DS);Tup[1]], y=[ydata(DS);Tup[2]], InvCov=BlockMatrix(yInvCov(DS), Diagonal([Tup[3][i]^(-2) for i in eachindex(Tup[3])])),
+    x = [xdata(DS);Tup[1]];    InvCov = BlockMatrix(yInvCov(DS), Diagonal([Tup[3][i]^(-2) for i in eachindex(Tup[3])]))
+    # Keep cached fields consistent with the new data
+    remake(DS; x, y=[ydata(DS);Tup[2]], InvCov, logdetInvCov=logdet(InvCov), WoundX=(xdim(DS) == 1 ? nothing : [SVector{xdim(DS)}(Z) for Z in Windup(x,xdim(DS))]),
                 dims=(Npoints(DS)+1, xdim(DS), ydim(DS)), kwargs...)
 end
 

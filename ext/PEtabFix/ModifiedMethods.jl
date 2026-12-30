@@ -154,7 +154,7 @@ function _get_grad_forward_eqs_adapted(probinfo::PEtabODEProblemInfo,
 
     if sensealg == :ForwardDiff && split_over_conditions == false
         _solve_conditions! = let pinfo = probinfo, minfo = model_info
-            (sols, x) -> PEtab.solve_conditions!(sols, x, pinfo, minfo; sensitivities_AD = true)
+            (sols, x) -> PEtab.solve_conditions!(sols, x, pinfo, minfo; cids = cids, sensitivities_AD = true)
         end
         cfg = ForwardDiff.JacobianConfig(
             _solve_conditions!, odesols, xdynamic_grad, chunksize_use
@@ -265,7 +265,7 @@ function _get_hess_block_forward_AD_adapted(probinfo::PEtabODEProblemInfo,
 
     if split_over_conditions == true
         _nllh_solveode = let pinfo = probinfo, minfo = model_info
-            xnoise, xobservable, xnondynamic_mech = _get_x_notsystem(pinfo.cache, 1.0)
+            xnoise, xobservable, xnondynamic_mech = PEtab._get_x_notsystem(pinfo.cache, 1.0)
             (x, cid) -> begin
                 xmech, x_ml_models = split_xdynamic(x, minfo.xindices, probinfo.cache)
                 return nllh_solveode(

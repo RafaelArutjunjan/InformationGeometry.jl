@@ -262,7 +262,9 @@ _WithoutInd(X::AbstractVector{<:Bool}, ind::Int=findfirst(X)) = (Z=copy(X);  Z[i
 function GetLinkEmbedding(Linked::AbstractVector{<:Bool}, MainIndBefore::Int=findfirst(Linked); ValInserter::Function=InformationGeometry.ValInserter)
     @assert 1 ≤ MainIndBefore ≤ length(Linked) && sum(Linked) ≥ 2 "Got Linked=$Linked and MainIndBefore=$MainIndBefore."
     LinkedInds = [i for i in eachindex(Linked) if Linked[i] && i != MainIndBefore]
-    LinkEmbedding(θ::AbstractVector{<:Number}) = ValInserter(LinkedInds, θ[MainIndBefore], θ)(θ)
+    # Position of main parameter after linked parameters have been dropped
+    MainInd = MainIndBefore - count(<(MainIndBefore), LinkedInds)
+    LinkEmbedding(θ::AbstractVector{<:Number}) = ValInserter(LinkedInds, θ[MainInd], θ)(θ)
 end
 """
     LinkParameters(DM::AbstractDataModel, Linked::Union{AbstractVector{<:Bool},AbstractVector{<:Int}}, MainIndBefore::Int=findfirst(Linked); kwargs...)
@@ -459,7 +461,7 @@ function GetProfile(DM::AbstractDataModel, Comp::Int, ps::AbstractVector{<:Real}
         Converged = .!isnan.(Res) .&& .!isinf.(Res) .&& map(x->InBounds([x]), ps)
         visitedps = ps
         SaveTrajectories && (path = Xs)
-        SavePriors && map(x->EvalLogPrior(LogPriorFn, x), Xs)
+        SavePriors && (priors = map(x->EvalLogPrior(LogPriorFn, x), Xs))
     else
         MLEstash = Drop(MLE, Comp)
         
@@ -672,7 +674,7 @@ function ProfileLikelihood(DM::AbstractDataModel, Confnum::Real=2.0, inds::Abstr
     end
 end
 
-function ProfileLikelihood(DM::AbstractDataModel, ProfileDomain::HyperCube, inds::AbstractVector{<:Int}=1:pdim(DM); plot::Bool=isloaded(:Plots), Multistart::Int=0, parallel::Bool=true, verbose::Bool=true, showprogress::Bool=verbose, idxs::Tuple{Vararg{Int}}=length(pdim(DM))≥3 ? (1,2,3) : (1,2), 
+function ProfileLikelihood(DM::AbstractDataModel, ProfileDomain::HyperCube, inds::AbstractVector{<:Int}=1:pdim(DM); plot::Bool=isloaded(:Plots), Multistart::Int=0, parallel::Bool=true, verbose::Bool=true, showprogress::Bool=verbose, idxs::Tuple{Vararg{Int}}=pdim(DM)≥3 ? (1,2,3) : (1,2), 
                         MLE::AbstractVector{<:Number}=MLE(DM), ProfileGetter::Function=InformationGeometry.GetProfile, kwargs...)
     # idxs for plotting only
     @assert 1 ≤ length(inds) ≤ length(MLE) && allunique(inds) && all(1 .≤ inds .≤ length(MLE)) && issorted(inds)
@@ -681,7 +683,7 @@ function ProfileLikelihood(DM::AbstractDataModel, ProfileDomain::HyperCube, inds
     Prog = Progress(length(inds); enabled=showprogress, desc="Computing Profiles... "*(parallel ? "(parallel, $(nworkers()) workers) " : ""), dt=1, showspeed=true)
     Profiles = (parallel ? progress_pmap : progress_map)(i->ProfileGetter(DM, i, ProfileDomain[i]; verbose, Multistart, MLE, kwargs...), inds; progress=Prog)
 
-    plot && display(ProfilePlotter(DM, Profiles; idxs))
+    plot && display(ProfilePlotter(DM, Profiles; idxs, PNames=string.(pnames(DM))[inds]))
     Profiles
 end
 
@@ -725,7 +727,7 @@ HasPriors(M::Union{<:AbstractMatrix, <:VectorOfArray}) = size(M,2) > 3
 
 
 function ProfilePlotter(DM::AbstractDataModel, Profiles::AbstractVector;
-    PNames::AbstractVector{<:AbstractString}=(Predictor(DM) isa ModelMap ? pnames(Predictor(DM)) : CreateSymbolNames(pdim(DM), "θ")), idxs::Tuple{Vararg{Int}}=length(pdim(DM))≥3 ? (1,2,3) : (1,2), kwargs...)
+    PNames::AbstractVector{<:AbstractString}=(Predictor(DM) isa ModelMap ? pnames(Predictor(DM)) : CreateSymbolNames(pdim(DM), "θ")), idxs::Tuple{Vararg{Int}}=pdim(DM)≥3 ? (1,2,3) : (1,2), kwargs...)
     @assert length(Profiles) == length(PNames)
     Ylab = length(PNames) == pdim(DM) ? "Conf. level [σ]" : "W = 2[ℓ_mle - ℓ(θ)]"
     PlotObjects = [PlotSingleProfile(DM, Profiles[i], i; xlabel=PNames[i], ylabel=Ylab, kwargs...) for i in eachindex(Profiles)]
@@ -736,7 +738,7 @@ end
 """
     PlotProfileTrajectories(DM::AbstractDataModel, Profiles::AbstractVector{Tuple{AbstractMatrix,AbstractVector}}; idxs::Tuple=(1,2,3), OverWrite=true, kwargs...)
 """
-function PlotProfileTrajectories(DM::AbstractDataModel, Profiles::AbstractVector; OverWrite::Bool=true, idxs::Tuple{Vararg{Int}}=length(pdim(DM))≥3 ? (1,2,3) : (1,2), kwargs...)
+function PlotProfileTrajectories(DM::AbstractDataModel, Profiles::AbstractVector; OverWrite::Bool=true, idxs::Tuple{Vararg{Int}}=pdim(DM)≥3 ? (1,2,3) : (1,2), kwargs...)
     @assert HasTrajectories(Profiles)
     @assert (2 ≤ length(idxs) ≤ 3 && allunique(idxs) && all(1 .≤ idxs .≤ pdim(DM)))
     P = OverWrite ? RecipesBase.plot() : RecipesBase.plot!()

@@ -293,13 +293,11 @@ function _CustomOrNotdM(CDS::CompositeDataSet{true, 1}, dmodel::ModelMap{false, 
     _FillResMatrix(CDS, X, MappedViews)
 end
 
-_FillResMatrix(CDS::CompositeDataSet, X::AbstractVector, MappedViews::AbstractVector{<:AbstractMatrix{<:Number}}) = reduce(vcat, map(i->_getViewDmod(CDS,i,X,MappedViews), 1:length(Data(CDS))))
-
-function _getViewDmod(CDS::CompositeDataSet, SetInd::Int, X::AbstractVector, MappedViews::AbstractVector{<:AbstractMatrix{<:Number}})
-    subXs = WoundX(Data(CDS)[SetInd])
-    Res = (@view MappedViews[findfirst(isequal(subXs[1]), X)][SetInd,:]) |> transpose
-    for i in 2:length(subXs)
-        Res = vcat(Res, transpose(@view MappedViews[findfirst(isequal(subXs[i]), X)][SetInd,:]))
+## SetInd-th row of MappedViews corresponds to SetInd-th observable
+function _FillResMatrix(CDS::CompositeDataSet, X::AbstractVector, MappedViews::AbstractVector{<:AbstractMatrix{<:Number}})
+    Res = Matrix{mapreduce(eltype, promote_type, MappedViews)}(undef, DataspaceDim(CDS), size(MappedViews[1],2));    i = 1
+    for (SetInd,DS) in enumerate(Data(CDS)), xval in WoundX(DS)
+        Res[i,:] .= @view MappedViews[findfirst(isequal(xval), X)][SetInd,:];    i += 1
     end;    Res
 end
 

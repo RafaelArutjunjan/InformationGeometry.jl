@@ -628,10 +628,10 @@ BlockMatrix(M::DiagonalType, N::Int) = Diagonal(repeat(M.diag, N))
 Constructs blockdiagonal matrix from `A` and `B`.
 """
 function BlockMatrix(A::AbstractMatrix{T}, B::AbstractMatrix{S}) where {T<:Number, S<:Number}
-    # Adopt eltype of first matrix instead of union
-    Res = zeros(T, size(A,1)+size(B,1), size(A,2)+size(B,2))
-    Res[1:size(A,1), 1:size(A,1)] .= A
-    Res[size(A,1)+1:end, size(A,1)+1:end] .= B
+    # Promote to common eltype instead of union
+    Res = zeros(promote_type(T,S), size(A,1)+size(B,1), size(A,2)+size(B,2))
+    Res[1:size(A,1), 1:size(A,2)] .= A
+    Res[size(A,1)+1:end, size(A,2)+1:end] .= B
     Res
 end
 BlockMatrix(A::DiagonalType, B::DiagonalType) = Diagonal(vcat(A.diag, B.diag))
@@ -642,7 +642,16 @@ BlockMatrix(X::AbstractVector{<:DiagonalType}) = Diagonal(mapreduce(x->x.diag, v
 BlockMatrix(X::AbstractVector{<:Number}) = Diagonal(X)
 
 
-BlockMatrix(As::AbstractVector{<:AbstractMatrix}) = reduce(BlockMatrix, As)
+function BlockMatrix(As::AbstractVector{<:AbstractMatrix})
+    length(As) == 1 && return As[1]
+    all(A->A isa DiagonalType, As) && return Diagonal(mapreduce(A->A.diag, vcat, As))
+    # Allocate result only once instead of reducing pairwise
+    Res = zeros(mapreduce(eltype, promote_type, As), sum(A->size(A,1), As), sum(A->size(A,2), As));    i = j = 0
+    for A in As
+        Res[i+1:i+size(A,1), j+1:j+size(A,2)] .= A
+        i += size(A,1);    j += size(A,2)
+    end;    Res
+end
 # BlockMatrix(As::AbstractVector{<:AbstractMatrix}) = BlockDiagonals(As)
 
 ### Overload view for BlockDiagonals to propagate view() to blocks so that specialized methods for BlockDiagonals such as multiplication still apply

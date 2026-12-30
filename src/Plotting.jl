@@ -1260,22 +1260,14 @@ function AddCaps(Planes::AbstractVector{<:Plane}, Sols::AbstractVector{<:Abstrac
 end
 
 function ToObj(Vertices::AbstractMatrix, Faces::AbstractMatrix)
-    text = ""
-    for i in axes(Vertices,1)
-        text *= "v"
-        for j in axes(Vertices,2)
-            text *= " $(Vertices[i,j])"
-        end
-        text *= '\n'
-    end
+    io = IOBuffer()
     # ONE-BASED facet indices for .obj files
-    for i in axes(Faces,1)
-        text *= "f"
-        for j in axes(Faces,2)
-            text *= " $(Faces[i,j])"
-        end
-        text *= '\n'
-    end;    text
+    for (tag, M) in (("v", Vertices), ("f", Faces)), i in axes(M,1)
+        print(io, tag)
+        for j in axes(M,2)    print(io, ' ', M[i,j])    end
+        print(io, '\n')
+    end
+    String(take!(io))
 end
 function WriteObj(Vertices::AbstractMatrix, Faces::AbstractMatrix, path::AbstractString="D:/Boundary.obj")
     open(path,"w") do f

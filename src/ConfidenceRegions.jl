@@ -157,12 +157,12 @@ Other choices of `ADmode` directly compute the Score by differentiating the form
 """
 function OrthVF(DM::AbstractDataModel, PL::Plane, θ::AbstractVector{<:Number}, PlanarLogPrior::Union{Nothing,Function}=EmbedLogPrior(DM,PL); ADmode::Val=Val(:ForwardDiff), kwargs...)
     S = transpose(Projector(PL)) * (-Score(Data(DM), Predictor(DM), dPredictor(DM), PlaneCoordinates(PL,θ), PlanarLogPrior; ADmode=ADmode, kwargs...))
-    P = prod(S);    normalize(SA[-P/S[1],P/S[2]])
+    normalize(SA[-S[2],S[1]])
 end
 # Catch ADmode
 function OrthVF(DM::AbstractConditionGrid, PL::Plane, θ::AbstractVector{<:Number}, PlanarLogPrior::Union{Nothing,Function}=nothing; ADmode::Val=Val(:ForwardDiff), kwargs...)
     S = transpose(Projector(PL)) * (-Score(DM, PlaneCoordinates(PL,θ); kwargs...))
-    P = prod(S);    normalize(SA[-P/S[1],P/S[2]])
+    normalize(SA[-S[2],S[1]])
 end
 
 """
@@ -442,7 +442,7 @@ function GenerateBoundary(DM::AbstractDataModel, PL::Plane, u0::AbstractVector{<
     terminatecondition(u,t,integrator) = u[2] - u0[2]
     CB = ContinuousCallback(terminatecondition,terminate!,nothing)
     !isnothing(Boundaries) && (CB = CallbackSet(CB, DiscreteCallback(EmbedCallbackFunc(Boundaries, PL),terminate!)))
-    DM isa DataModel && Predictor(DM) isa ModelMap && (CB = CallbackSet(CB, CallbackSet(CB, DiscreteCallback(EmbedCallbackFunc(SpatialBoundaryFunction(Predictor(DM)),PL),terminate!))))
+    DM isa DataModel && Predictor(DM) isa ModelMap && (CB = CallbackSet(CB, DiscreteCallback(EmbedCallbackFunc(SpatialBoundaryFunction(Predictor(DM)),PL),terminate!)))
     mfd && (CB = CallbackSet(CB, ManifoldProjection(g!; autodiff, resid_prototype=u0[1:1])))
     prob = ODEProblem(IntCurveODE!, u0, tspan)
     sol = solve(prob, meth; reltol=tol, abstol=tol, callback=CB, kwargs...)

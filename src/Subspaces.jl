@@ -401,7 +401,8 @@ function ResizeCube(Cube::HyperCube, factor::Real=1.)
     HyperCube(center .- halfwidths, center .+ halfwidths)
 end
 
-Base.:*(a::Number, C::HyperCube) = HyperCube(a .* C.L, a .* C.U)
+# Negative factors swap lower and upper bounds
+Base.:*(a::Number, C::HyperCube) = a < 0 ? HyperCube(a .* C.U, a .* C.L) : HyperCube(a .* C.L, a .* C.U)
 Base.:*(C::HyperCube, a::Number) = Base.:*(a, C)
 Base.:*(Mat::AbstractMatrix, C::HyperCube) = HyperCube(Mat*C.L, Mat*C.U)
 
