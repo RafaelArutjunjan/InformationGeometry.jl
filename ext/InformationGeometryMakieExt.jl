@@ -315,6 +315,10 @@ module InformationGeometryMakieExt
     end
     band_color(c, ax::Axis, text_fraction::Real=0.5; Confnum=1, MixCol=GetBackgroundColor(ax)) = (c, 0.25) # fit_color(c, ax, 1-text_fraction^(0.35*Confnum); MixCol)
 
+    # Makie draws NaN as a gap, but Inf as a vertex which distorts the band and is ignored in the axis limits
+    FiniteOrNaN(x::Real) = isfinite(x) ? x : oftype(float(x), NaN)
+    SafeBand!(ax::Axis, X::AbstractVector, lower::AbstractVector, upper::AbstractVector; kwargs...) = Makie.band!(ax, X, FiniteOrNaN.(lower), FiniteOrNaN.(upper); kwargs...)
+
     """
         Makie.plot(DM::AbstractDataModel, mle, xpositions; Confnum=1.0, ConfnumData=1, PlotVariance=false, dof=DOF(DM), Validation=false)
     Inner method: builds a Makie Figure and Axis, plots the data (with errors
@@ -404,7 +408,7 @@ module InformationGeometryMakieExt
                             dof        = dof
                         )(Windup(X, xdim(DM)))
 
-                        band_plot = Makie.band!(ax, X, Y .- SqrtVar, Y .+ SqrtVar;
+                        band_plot = SafeBand!(ax, X, Y .- SqrtVar, Y .+ SqrtVar;
                             color = band_color(colors[1], ax; Confnum=Conf),
                             label = "Linearized $(Conf)σ $((Validation ? "Validation" : "Conf.")) Band")
                         Makie.translate!(band_plot, 0, 0, -1 -Conf*0.05)
@@ -423,7 +427,7 @@ module InformationGeometryMakieExt
                             clr = colors[mod1(i, length(colors))]
                             center = view(Y, :, i)
                             spread = transposed ? SqrtVar[i] : getindex.(SqrtVar, i)
-                            band_plot = Makie.band!(ax, transposed ? positions : X,
+                            band_plot = SafeBand!(ax, transposed ? positions : X,
                                 center .- spread, center .+ spread;
                                 color = band_color(clr, ax; Confnum=Conf),
                                 label = "Linearized $(Conf)σ $((Validation ? "Validation" : "Conf.")) Band")
@@ -619,7 +623,7 @@ module InformationGeometryMakieExt
             Makie.lines!(ax, X, view(Y, :, i); color=fit_color(colors[1], ax), linewidth=2, label="Fit")
             for (level, spread) in bands
                 s = ydim(DM) == 1 ? spread : [diag(v)[i] for v in spread]
-                band_plot = Makie.band!(ax, X, view(Y, :, i) .- s, view(Y, :, i) .+ s;
+                band_plot = SafeBand!(ax, X, view(Y, :, i) .- s, view(Y, :, i) .+ s;
                       color=band_color(colors[1], ax; Confnum=level), label="Linearized $(level)σ $(Validation ? "Validation" : "Conf.") Band")
                 Makie.translate!(band_plot, 0, 0, -1 -level*0.05)
             end
