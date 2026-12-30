@@ -32,7 +32,7 @@ SumExponentialsModel(x::Union{Number,AbstractVector{<:Number}}, θ::AbstractVect
     PolynomialModel(n::Int)
 Creates a polynomial of degree `n`:
 ```math
-y(x,θ) = θ_1 * x^n + θ_2 * x^{n-1} + ... θ_{n} * x + θ_{n+1}
+y(x,θ) = θ_1 + θ_2 * x + ... + θ_{n} * x^{n-1} + θ_{n+1} * x^n
 ```
 """
 PolynomialModel(degree::Int) = Polynomial(x::Number, θ::AbstractVector{<:Number}) = sum(θ[i] * x^(i-1) for i in 1:(degree+1))
@@ -52,12 +52,12 @@ end
 function GetGeneralLinearModel(DS::AbstractDataSet)
     ydim(DS) == 1 && return GetLinearModel(DS)
     Xdim, Ydim = xdim(DS), ydim(DS)
-    NaiveGeneralLinearModel(x::AbstractVector{<:Number}, θ::AbstractVector{T}) where T <: Number = SVector{Ydim, T}(LinearModel(x, p) for p in Iterators.partition(θ, Xdim+1))
+    NaiveGeneralLinearModel(x::Union{Number,AbstractVector{<:Number}}, θ::AbstractVector{<:Number}) = SVector{Ydim}(LinearModel(x, p) for p in Iterators.partition(θ, Xdim+1))
     Names = ["p_(" .* ynames(DS)[i] .* " × " .* xnames(DS) .*")" for i in 1:ydim(DS)]
     for (i,series) in enumerate(Names)
         push!(series, "p_(" * ynames(DS)[i] * " × Offset)")
     end
-    OptimizeModel(ModelMap(NaiveGeneralLinearModel, nothing, nothing, (xdim(DS), ydim(DS), ydim(DS)*(xdim(DS)+1)), reduce(vcat, Names), Val(true), Val(false), Val(false)); inplace=false)[1]
+    OptimizeModel(ModelMap(NaiveGeneralLinearModel, nothing, nothing, (xdim(DS), ydim(DS), ydim(DS)*(xdim(DS)+1)), reduce(vcat, Names), Val(false), Val(false)); inplace=false)[1]
 end
 
 

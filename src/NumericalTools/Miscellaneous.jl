@@ -494,7 +494,7 @@ function ConservativeInversePreserving(Fraw::AbstractMatrix; Impute::Real=Inf, t
     for j in 2:length(D)
         IndAffected .= IndAffected .|| AffectedInds(view(Vt,:,j))
     end
-    all(IndAffected) && return Diagonal(Fill(Inf, size(F,1)))
+    all(IndAffected) && return Diagonal(Fill(Impute, size(F,1)))
     R = zeros(size(F))
     # Compute inverse of positive definite submatrix
     R[.!IndAffected,.!IndAffected] = Inv(Symmetric(@view F[.!IndAffected, .!IndAffected]); Impute, threshold, Safe, Inv)
@@ -604,7 +604,7 @@ function WeightedThirdCentralMoment(x::AbstractVector{XT}, weights::AbstractVect
         W3 = sum(w->abs(w)^3, weights)
         R .*= W^2 / (W^3 - 3W*W2 + 2W3)
     else
-        R ./ W
+        R ./= W
     end;    R
 end
 

@@ -79,7 +79,7 @@ struct DataModel{DS<:AbstractDataSet,PVec<:AbstractVector,M<:ModelOrFunction,dM<
                 σDomain = FullDomain(errormoddim(DS), 5)
                 Dom = xpars(DS) > 0 ? vcat(FullDomain(xpars(DS)), Domain(model), σDomain) : vcat(Domain(model), σDomain)
                 model = FixModelMapDomain(DS, model; pnames=PNames, Domain=Dom)
-                dmodel isa ModelMap && (dmodel = FixModelMapDomain(DS, dmodel; pnames=PNames, σDomain=Dom))
+                dmodel isa ModelMap && (dmodel = FixModelMapDomain(DS, dmodel; pnames=PNames, Domain=Dom))
             else
                 verbose && @warn "Given ModelMap Domain $(Domain(model)) appears not to account for error parameters (and xpars) yet, guessed pdim=$(length(startp)). Either omit Domain, extend appropriately and / or provide initial parameter configuration. Attempting to continue anyway."
             end
@@ -99,7 +99,7 @@ struct DataModel{DS<:AbstractDataSet,PVec<:AbstractVector,M<:ModelOrFunction,dM<
                 σDomain = FullDomain(errormoddim(DS), 5)
                 Dom = xpars(DS) > 0 ? vcat(FullDomain(xpars(DS)), Domain(model), σDomain) : vcat(Domain(model), σDomain)
                 model = FixModelMapDomain(DS, model; pnames=PNames, Domain=Dom)
-                dmodel isa ModelMap && (dmodel = FixModelMapDomain(DS, dmodel; pnames=PNames, σDomain=Dom))
+                dmodel isa ModelMap && (dmodel = FixModelMapDomain(DS, dmodel; pnames=PNames, Domain=Dom))
             else
                 verbose && @warn "Given ModelMap Domain $(Domain(model)) appears not to account for error parameters (and xpars) yet for given pdim $(length(mle)) of parameters $mle. Either omit Domain, extend appropriately and / or provide initial parameter configuration. Attempting to continue anyway."
             end
@@ -141,7 +141,9 @@ function TestDataModel(DS::AbstractDataSet, model::ModelOrFunction, dmodel::Mode
     end
     if LogPriorFn isa Function
         @assert LogPriorFn(MLE) isa Real
-        !all(x->x ≤ 0.0, svdvals(EvalLogPriorHess(LogPriorFn, MLE))) && @warn "Hessian of specified LogPrior does not appear to be negative-semidefinite at MLE."
+        PriorHess = EvalLogPriorHess(LogPriorFn, MLE)
+        # Singular values are always ≥ 0, i.e. need eigenvalues here. Allow for numerical noise in zero eigenvalues.
+        !all(x->x ≤ sqrt(eps())*norm(PriorHess), eigvals(Symmetric(PriorHess))) && @warn "Hessian of specified LogPrior does not appear to be negative-semidefinite at MLE."
     end
     !isfinite(LogLikeMLE) && @warn "Got non-finite likelihood value $LogLikeMLE at MLE $MLE."
     S = ScoreFn(MLE)

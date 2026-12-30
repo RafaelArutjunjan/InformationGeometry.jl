@@ -472,7 +472,7 @@ Plot error moodel as band around given prediction.
 function PlotErrorModel(DM::AbstractDataModel, mle::AbstractVector{<:Number}=MLE(DM); color=:green, linewidth=1.5, line=:dash, N::Int=300, kwargs...)
     @assert Data(DM) isa DataSetUncertain
     p = RecipesBase.plot(Data(DM); yerror=nothing)
-    p = PlotFit(DM; color=:red)
+    p = PlotFit(DM, mle; color=:red)
     xran = range(extrema(xdata(DM))...; length=N)
     Ypred = EmbeddingMap(DM, GetOnlyModelParams(DM)(mle), xran)
     yerrorpars = (SplitErrorParams(DM)(mle))[end]
@@ -971,7 +971,7 @@ function PropagateUncertainty(F::Function, woundX::AbstractVector, sol::Abstract
     M
 end
 function PropagateUncertainty(DM::AbstractDataModel, F::Function, woundX::AbstractVector, sol::AbstractODESolution; kwargs...)
-    PropagateUncertainty(F, woundX, sol, MLE(DM); Confum=GetConfnum(DM, sol), kwargs...)
+    PropagateUncertainty(F, woundX, sol, MLE(DM); Confnum=GetConfnum(DM, sol), kwargs...)
 end
 
 
@@ -1026,7 +1026,7 @@ ApproxConfidenceBands(DM::AbstractDataModel, Confnum::Real, Xdomain=XCube(DM); N
 function ApproxConfidenceBands(DM::AbstractDataModel, Confnum::Real, Xdomain=XCube(DM); N::Int=300, plot::Bool=isloaded(:Plots), add::Real=1.5)
     higherConfnum = Confnum + add
     @warn "Trying to establish HyperCube which circumscribes confidence region by passing $higherConfnum to ProfileLikelihood(). If this errors, establish a suitable box manually."
-    Box = ProfileBox(DM, InterpolatedProfiles(ProfileLikelihood(DM, higherConfnum; plot=false)), Confnum)
+    Box = ProfileBox(DM, InterpolatedProfiles(ParameterProfiles(DM, higherConfnum; plot=false)), Confnum)
     ApproxConfidenceBands(DM, Box, Xdomain; N=N, plot=plot)
 end
 
@@ -1141,7 +1141,7 @@ function PlotCurves(Curves::AbstractVector{<:AbstractODESolution}; N::Int=100, k
     for sol in Curves
         ran = range(sol.t[1],sol.t[end],length=N)
         for i in eachindex(ran)    A[i,:] = sol(ran[i])[1:2]  end
-        p = RecipesBase.plot!(A[:,1], A[:,2], kwargs...)
+        p = RecipesBase.plot!(A[:,1], A[:,2]; kwargs...)
         # p = RecipesBase.plot!(sol,idxs=(1,2))
     end
     p
@@ -1152,7 +1152,7 @@ function PlotAlongGeodesic(F::Function,sol::AbstractODESolution, Interval::Tuple
     Z = EvaluateAlongGeodesic(F, sol, Interval; N=N)
     @assert ConsistentElDims(Z) == 1
     X = DomainSamples(Interval; N=N)
-    display((OverWrite ? RecipesBase.plot : RecipesBase.plot!)(X, Z, kwargs...))
+    display((OverWrite ? RecipesBase.plot : RecipesBase.plot!)(X, Z; kwargs...))
     [X Z]
 end
 EvaluateAlongGeodesicLength(DM::AbstractDataModel, F::Function, sol::AbstractODESolution, Interval::Tuple{<:Number,<:Number}=(sol.t[1],sol.t[end]); N::Int=300) = EvaluateAlongGeodesic(F,sol,Interval, N=N)
@@ -1162,7 +1162,7 @@ function PlotAlongGeodesicLength(DM::AbstractDataModel, F::Function, sol::Abstra
     X = DomainSamples(Interval; N=N)
     Geo = GeodesicLength(x->FisherMetric(DM,x), sol, sol.t[end]; FullSol=true, tol=1e-14)
     Ls = map(Geo, X)
-    display((OverWrite ? RecipesBase.plot : RecipesBase.plot!)(Ls, Z, kwargs...))
+    display((OverWrite ? RecipesBase.plot : RecipesBase.plot!)(Ls, Z; kwargs...))
     [Ls Z]
 end
 EvaluateAlongCurve(F::Function, sol::AbstractODESolution, Interval::Tuple{<:Number,<:Number}=(sol.t[1],sol.t[end]); N::Int=300) = [F(sol(t)) for t in range(Interval[1],Interval[2],length=N)]
@@ -1170,7 +1170,7 @@ function PlotAlongCurve(F::Function, sol::AbstractODESolution, Interval::Tuple{<
     Z = EvaluateAlongCurve(F, sol, Interval, N=N)
     @assert ConsistentElDims(Z) == 1
     X = DomainSamples(Interval; N=N)
-    display((OverWrite ? RecipesBase.plot : RecipesBase.plot!)(X, Z, kwargs...))
+    display((OverWrite ? RecipesBase.plot : RecipesBase.plot!)(X, Z; kwargs...))
     [X Z]
 end
 

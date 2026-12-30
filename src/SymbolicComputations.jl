@@ -86,7 +86,7 @@ function SymbolicModel(DM::Union{AbstractDataModel,ModelMap}; expr=SymbolicModel
             pnew = MakeSymbolicPars(Pnames(DM))
 
             Viewer(X::Symbolics.Arr{<:Num, 1}) = view(X,:);    Viewer(X::Num) = X
-            expr = substitute(expr, Dict([Viewer(xold) .=> xnew; Viewer(yold) .=> ynew; Viewer(pold) .=> pnew]); fold=false)
+            expr = substitute(expr, Dict([Viewer(xold) .=> xnew; Viewer(yold) .=> ynew; Viewer(pold) .=> pnew]))
         catch E;
             verbose && @warn "Could not use variable given names due to: $E"
         end
@@ -130,7 +130,7 @@ function SymbolicdModel(DM::Union{AbstractDataModel,ModelMap}; expr=SymbolicdMod
             pnew = MakeSymbolicPars(Pnames(DM))
 
             Viewer(X::Symbolics.Arr{<:Num, 1}) = view(X,:);    Viewer(X::Num) = X
-            expr = substitute(expr, Dict([Viewer(xold) .=> xnew; Viewer(yold) .=> ynew; Viewer(pold) .=> pnew]); fold=false)
+            expr = substitute(expr, Dict([Viewer(xold) .=> xnew; Viewer(yold) .=> ynew; Viewer(pold) .=> pnew]))
         catch E;
             verbose && @warn "Could not use variable given names due to: $E"
         end
@@ -184,13 +184,13 @@ end
 function OptimizedDM(DM::AbstractDataModel; kwargs...)
     model, dmodel = OptimizeModel(DM; kwargs...)
     # Very simple models (ydim=1) typically slower after simplification using ModelingToolkitBase.jl / Symbolics.jl
-    !isnothing(dmodel) ? DataModel(Data(DM), Predictor(DM), dmodel, MLE(DM), LogLikeMLE(DM), LogPrior(DM)) : DM
+    !isnothing(dmodel) ? DataModel(Data(DM), Predictor(DM), dmodel, MLE(DM), LogLikeMLE(DM), LogPrior(DM); name=name(DM)) : DM
 end
 
 function InplaceDM(DM::AbstractDataModel; inplace::Bool=true, kwargs...)
     model!, dmodel! = OptimizeModel(ModelMappize(DM); inplace=inplace, kwargs...)
     @assert !isnothing(model!) && !isnothing(dmodel!) "Could not create inplace version of given DataModel."
-    DataModel(Data(DM), model!, dmodel!, MLE(DM), LogLikeMLE(DM), LogPrior(DM), true)
+    DataModel(Data(DM), model!, dmodel!, MLE(DM), LogLikeMLE(DM), LogPrior(DM), true; name=name(DM))
 end
 
 

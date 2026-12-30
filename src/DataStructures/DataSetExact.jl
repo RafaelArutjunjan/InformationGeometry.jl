@@ -77,7 +77,7 @@ struct DataSetExact{XdistType<:Distribution,YdistType<:Distribution,InvC<:Abstra
         end
     end
     function DataSetExact(xd::Distribution, yd::Distribution, dims::Tuple{Int,Int,Int}, InvCov::AbstractMatrix{<:Number}, WoundX::Union{AbstractVector,Nothing}; SkipXs::Function=identity,
-                            xnames::AbstractVector{<:StringOrSymb}=CreateSymbolNames(xdim(dims),"x"), ynames::AbstractVector{<:StringOrSymb}=CreateSymbolNames(xdim(dims),"y"), name::StringOrSymb=Symbol(), kwargs...)
+                            xnames::AbstractVector{<:StringOrSymb}=CreateSymbolNames(xdim(dims),"x"), ynames::AbstractVector{<:StringOrSymb}=CreateSymbolNames(ydim(dims),"y"), name::StringOrSymb=Symbol(), kwargs...)
         @assert length(xnames) == xdim(dims) && length(ynames) == ydim(dims)
         DataSetExact(xd, yd, dims, InvCov, WoundX, xnames, ynames, name, SkipXs; kwargs...)
     end
@@ -182,7 +182,7 @@ function DataMetric(P::Distributions.Product)
     [isCauchy(P.v[i]) ? 0.5 : 1. for i in eachindex(P.v)] .* icov |> Diagonal
 end
 
-LogLike(DM::AbstractDataSet, x::AbstractVector{<:Number}, y::AbstractVector{<:Number}) = LogLike(Data(DM), x, y)
+LogLike(DM::AbstractDataModel, x::AbstractVector{<:Number}, y::AbstractVector{<:Number}) = LogLike(Data(DM), x, y)
 LogLike(DSE::DataSetExact, x::AbstractVector{<:Number}, y::AbstractVector{<:Number}) = logpdf(xdist(DSE), x) + logpdf(ydist(DSE), y)
 
 import Distributions: loglikelihood

@@ -104,11 +104,10 @@ function MonteCarloRatio(Test::Function,Cube::HyperCube,n::Int=Int(1e7); N::Int=
     end
 end
 
-function MonteCarloRatioWE(Test::Function,LU::HyperCube,n::Int=Int(1e7); N::Int=n, chunksize::Int=Int(N/20))
+function MonteCarloRatioWE(Test::Function,LU::HyperCube,n::Int=Int(1e7); N::Int=n, chunksize::Int=max(1,N÷20))
     chunksize > N && error("chunksize > N")
-    if N%chunksize != 0
-        N += Int(N%chunksize + 1)
-    end
+    # Round N up to next multiple of chunksize
+    N%chunksize != 0 && (N += chunksize - N%chunksize)
     chunks = Int(N/chunksize)
     # Output not normalized by chunksize
     function CarloLoop(Test::Function,LU::HyperCube,chunksize::Int)

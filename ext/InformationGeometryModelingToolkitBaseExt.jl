@@ -19,16 +19,16 @@ Copy the state names saved in `ODESystem` to `DS`.
 """
 function InformNames(DS::AbstractDataSet, sys::AbstractSystem, observables::Union{Int,AbstractVector{<:Int},BoolArray})
     newxnames = xnames(DS) == CreateSymbolNames(xdim(DS),"x") ? [string(ModelingToolkitBase.get_iv(sys))] : Xnames(DS)
-    newynames = ynames(DS) == CreateSymbolNames(ydim(DS),"y") ? string.((try ModelingToolkitBase.get_unknowns(sys) catch; ModelingToolkitBase.get_states(sys) end)[observables]) : Ynames(DS)
+    newynames = ynames(DS) == CreateSymbolNames(ydim(DS),"y") ? string.((try ModelingToolkitBase.get_unknowns(sys) catch; ModelingToolkitBase.get_states(sys) end)[observables isa Int ? [observables] : observables]) : Ynames(DS)
     InformNames(DS, newxnames, newynames)
 end
 
 # No ObservationFunction, therefore try to use sys to infer state names of ODEsys
 # Extend for other DEFunctions in the future
 function DataModel(DS::AbstractDataSet, sys::AbstractSystem, u0::Union{Number,AbstractArray{<:Number},Function},
-                        observables::Union{Int,AbstractVector{<:Int},BoolArray,Function}=1:length(u0), args...; tol::Real=1e-7, Domain::Union{HyperCube,Nothing}=nothing, OptimTol::Real=tol*1e-2, OptimMeth=DefaultFirstOrderOptimizer, kwargs...)
+                        observables::Union{Int,AbstractVector{<:Int},BoolArray,Function}=1:length(u0), args...; tol::Real=1e-7, Domain::Union{HyperCube,Nothing}=nothing, OptimTol::Real=tol*1e-2, OptimMeth=DefaultFirstOrderOptimizer, SkipOptim::Bool=false, SkipTests::Bool=false, kwargs...)
     newDS = observables isa Union{Int,AbstractVector{<:Int}} ? InformNames(DS, sys, observables) : DS
-    DataModel(newDS, GetModel(sys, u0, observables; tol, Domain, kwargs...), args...; OptimMeth, OptimTol)
+    DataModel(newDS, GetModel(sys, u0, observables; tol, Domain, kwargs...), args...; OptimMeth, OptimTol, SkipOptim, SkipTests)
 end
 
 

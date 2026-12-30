@@ -105,7 +105,7 @@ Returns an embedding function ``\\mathbb{R}^N \\longrightarrow \\mathbb{R}^{N+1}
 In effect, this allows one to pin an input component at a specific value.
 """
 function ValInserter(Component::Int, Value::AbstractFloat, Z::T=Float64[]; cached::Bool=false, nonmutating::Bool=false) where T <: AbstractVector{<:Number}
-    cached && return ValInserter!(Component, Value, Z; kwargs...)
+    cached && return ValInserter!(Component, Value, Z)
     nonmutating && return NonMutValInsertionEmbedding(P::AbstractVector) = Insert(P, Component, Value)
     ValInsertionEmbedding(P::AbstractVector) = insert!(SafeCopy(P), Component, Value)
     ValInsertionEmbedding(P::Union{SVector,MVector}) = Insert(P, Component, Value)
@@ -253,7 +253,7 @@ Fixes all structuraly non-identified parameters to their current values.
 function FixNonIdentifiable(DM::AbstractDataModel, mle::AbstractVector{<:AbstractFloat}=MLE(DM), args...; verbose::Bool=true, SkipOptim::Bool=true, kwargs...)
     Fix = .!isfinite.(MLEuncertStd(DM, mle, args...)) |> IndVec
     verbose && println("Fixing structurally non-identified parameter indices $Fix, i.e.: $(pnames(DM)[Fix])")
-    FixParameters(DM, Fix; SkipOptim, kwargs...)
+    FixParameters(DM, Fix, mle[Fix]; MLE=mle, SkipOptim, kwargs...)
 end
 
 
@@ -361,7 +361,7 @@ GetMinimum(Res::SciMLBase.AbstractNonlinearSolution, L::Function) = L(Res.u)
 # For Multistart fit
 GetMinimizer(X::AbstractVector{<:Number}) = X
 GetMinimum(X::AbstractVector{<:Number}, L::Function) = L(X)
-HasConverged(X::AbstractVector{<:Number}; verbose::Bool=true) = (verbose && (@warn "HasConverged: Cannot infer convergence from vector, returning true if all finite."); !any(isinf, X))
+HasConverged(X::AbstractVector{<:Number}; verbose::Bool=true) = (verbose && (@warn "HasConverged: Cannot infer convergence from vector, returning true if all finite."); all(isfinite, X))
 GetIterations(X::AbstractVector{<:Number}) = 0
 
 # For Multistart fit

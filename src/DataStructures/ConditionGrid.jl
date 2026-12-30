@@ -28,7 +28,7 @@ ParameterTransformations(Trafos::ParameterTransformations, args...; kwargs...) =
 
 _ExecuteParamTrafo(P::ParamTrafo, θ::AbstractVector{<:Number}, ::Union{Nothing,Val{nothing}}) = [P.Trafos[i](θ) for i in eachindex(P.Trafos)]
 function _ExecuteParamTrafo(P::ParamTrafo, θ::AbstractVector{<:Number}, Cond::Symbol)
-    ind = findfirst(x -> x === Cond, P)
+    ind = findfirst(isequal(Cond), P.ConditionNames)
     @assert !isnothing(ind) "Unable to find condition $Cond in given ParamTrafo: $(P.ConditionNames)"
     P.Trafos[ind](θ)
 end
@@ -180,7 +180,7 @@ Trafos(CG::ConditionGrid) = CG.Trafos
 DataspaceDim(CG::ConditionGrid) = sum(length∘ydata, Conditions(CG))
 
 ydim(CG::ConditionGrid) = sum(ydim, Conditions(CG))
-Ynames(CG::ConditionGrid) = mapreduce(ydim, vcat, Conditions(CG))
+Ynames(CG::ConditionGrid) = mapreduce(Ynames, vcat, Conditions(CG))
 
 xdim(CG::ConditionGrid) = (xd=xdim.(Conditions(CG));  @assert all(isequal(xd[1]), xd);  xd[1])
 Xnames(CG::ConditionGrid) = (xd=Xnames.(Conditions(CG));  @assert all(isequal(xd[1]), xd);  xd[1])

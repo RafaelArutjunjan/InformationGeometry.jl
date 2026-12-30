@@ -235,7 +235,7 @@ function Base.vcat(R1::MultistartResults, R2::MultistartResults)
     else R1.OptimMeth end
     R1.MultistartDomain != R2.MultistartDomain && @warn "Using MultistartDomain from first MultistartResults object."
     # Adopt larger seed for continuation
-    NewSeed = if !(isnothing(R1.seed) && isnothing(R2.seed))
+    NewSeed = if !isnothing(R1.seed) && !isnothing(R2.seed)
         @info "Using bigger of two seeds in vcat of MultistartResults."
         max(R1.seed, R2.seed)
     else nothing end

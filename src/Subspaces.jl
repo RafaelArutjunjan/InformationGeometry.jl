@@ -104,7 +104,7 @@ Base.:*(A::StaticArray{Tuple{S,P},T,2}, X::OneHot) where {S,P,T} = X.val .* (@vi
 Base.:+(X::OneHot, Y::SVector) = (@boundscheck @assert length(X) == length(Y);  setindex(Y, Y[X.i] + X.val, X.i))
 Base.:+(X::OneHot, Y::Union{AbstractVector,<:StaticArray{Tuple{S},T,1}}) where {S,T} = (@boundscheck @assert length(X) == length(Y);   Z=copy(Y);  Z[X.i] += X.val;    Z)
 Base.:+(Y::Union{AbstractVector,<:StaticArray{Tuple{S},T,1}}, X::OneHot) where {S,T} = Base.:+(X, Y)
-Base.:+(X::OneHot, Y::OneHot) = (@boundscheck @assert length(X) == length(Y);   Z = zeros(X.n); Z[X.i] = X.val; Z[Y.i]=Y.val;   Z)
+Base.:+(X::OneHot, Y::OneHot) = (@boundscheck @assert length(X) == length(Y);   Z = zeros(promote_type(eltype(X),eltype(Y)), X.n); Z[X.i] += X.val; Z[Y.i] += Y.val;   Z)
 
 Base.:*(A::Adjoint{T,AbstractMatrix{T}}, X::OneHot) where T = X.val .* (@view A[:, X.i])
 Base.:*(A::Transpose{T,AbstractMatrix{T}}, X::OneHot) where T = X.val .* (@view A[:, X.i])
@@ -137,7 +137,7 @@ Base.muladd(a::Number, G::AbstractVector, X::OneHot) = (@boundscheck @assert len
 @inline Base.muladd(a::Number, G::SVector, X::OneHot) = (@boundscheck @assert length(X) == length(G);  Z = a*G; setindex(Z, Z[X.i] + X.val, X.i))
 function Base.muladd(a::S, X::OneHot{T}, Y::OneHot{U}) where {S<:Number, T<:Number, U<:Number}
     @boundscheck @assert length(X) == length(Y)
-    Z = zeros(promote_type(S,T,U), X.n); Z[X.i] = a*X.val;   Z[Y.i]=Y.val; Z
+    Z = zeros(promote_type(S,T,U), X.n); Z[X.i] += a*X.val;   Z[Y.i] += Y.val; Z
 end
 
 """

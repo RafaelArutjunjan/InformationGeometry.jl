@@ -112,6 +112,9 @@ function GetModelFast(args...; Domain::Union{HyperCube,Nothing}=nothing, startp=
     MakeCustom(DEmodel, Domain; Meta, startp, verbose=false)
 end
 
+# Solvers return solution in ascending time order: index of i-th requested time
+_TimeOrder(ts::AbstractVector) = issorted(ts) ? eachindex(ts) : invperm(sortperm(ts))
+
 ### Fast ODE methods
 # Vanilla version with constant array of initial conditions and vector of observables.
 function _GetModelFast(func::AbstractODEFunction{T}, u0::Union{Number,AbstractArray{<:Number}}, Observables::Union{Int,AbstractVector{<:Int},BoolArray}=1:length(u0); tol::Real=1e-7,
@@ -138,7 +141,7 @@ function _GetModelFast(func::AbstractODEFunction{T}, u0::Union{Number,AbstractAr
         FullSol && return GetSol(θ, u0; tol=tol, max_t=max_t, meth=meth, tstops=ts, kwargs...)
         sol = GetSol(θ, u0; tol=tol, max_t=max_t, meth=meth, saveat=ts, kwargs...)
         length(sol.u) != length(ts) && throw("ODE integration failed, maybe try using a lower tolerance value. θ=$θ.")
-        [sol.u[i][observables] for i in eachindex(ts)] |> Reduction
+        [sol.u[i][observables] for i in _TimeOrder(ts)] |> Reduction
     end
     # MakeCustom(ODEmodel, Domain; Meta=(func, u0, observables, callback), verbose=false)
     Meta = (func, u0, observables, callback)
@@ -168,7 +171,7 @@ function _GetModelFast(func::AbstractODEFunction{T}, u0::Union{Number,AbstractAr
         FullSol && return GetSol(θ, u0; tol=tol, max_t=max_t, meth=meth, kwargs...)
         sol = GetSol(θ, u0; tol=tol, max_t=max_t, meth=meth, saveat=ts, kwargs...)
         length(sol.u) != length(ts) && throw("ODE integration failed, maybe try using a lower tolerance value. θ=$θ.")
-        [ObservationFunction(sol.u[i], sol.t[i], θ) for i in eachindex(ts)] |> Reduction
+        [ObservationFunction(sol.u[i], sol.t[i], θ) for i in _TimeOrder(ts)] |> Reduction
     end
     # MakeCustom(ODEmodel, Domain; Meta=(func, u0, ObservationFunction, callback), verbose=false)
     Meta = (func, u0, ObservationFunction, callback)
@@ -198,7 +201,7 @@ function _GetModelFast(func::AbstractODEFunction{T}, SplitterFunction::Function,
         FullSol && return GetSol(θ, SplitterFunction; tol=tol, max_t=max_t, meth=meth, tstops=ts, kwargs...)
         sol = GetSol(θ, SplitterFunction; tol=tol, max_t=max_t, meth=meth, saveat=ts, kwargs...)
         length(sol.u) != length(ts) && throw("ODE integration failed, maybe try using a lower tolerance value. θ=$θ.")
-        [sol.u[i][observables] for i in eachindex(ts)] |> Reduction
+        [sol.u[i][observables] for i in _TimeOrder(ts)] |> Reduction
     end
     # MakeCustom(ODEmodel, Domain; Meta=(func, SplitterFunction, observables, callback), verbose=false)
     Meta = (func, SplitterFunction, observables, callback)
@@ -227,7 +230,7 @@ function _GetModelFast(func::AbstractODEFunction{T}, SplitterFunction::Function,
         FullSol && return GetSol(θ, SplitterFunction; tol=tol, max_t=max_t, meth=meth, tstops=ts, kwargs...)
         sol = GetSol(θ, SplitterFunction; tol=tol, max_t=max_t, meth=meth, saveat=ts, kwargs...)
         length(sol.u) != length(ts) && throw("ODE integration failed, maybe try using a lower tolerance value. θ=$θ.")
-        [ObservationFunction(sol.u[i], sol.t[i], θ) for i in eachindex(ts)] |> Reduction
+        [ObservationFunction(sol.u[i], sol.t[i], θ) for i in _TimeOrder(ts)] |> Reduction
     end
     # MakeCustom(ODEmodel, Domain; Meta=(func, SplitterFunction, ObservationFunction, callback), verbose=false)
     Meta = (func, SplitterFunction, ObservationFunction, callback)
@@ -339,7 +342,7 @@ function _GetModelFast(func::AbstractDDEFunction{T}, SplitterFunction::Function,
     function DelayDEmodel(t::Number, θ::AbstractVector{<:Number}; HistoryFunction::Function=HistoryFunction, constant_lags=constant_lags, dependent_lags=dependent_lags, 
                                                     ObservationFunction::Function=ObservationFunction, SplitterFunction::Function=SplitterFunction,
                                                     tol::Real=tol, max_t::Number=t, meth::SciMLBase.AbstractDDEAlgorithm=meth, FullSol::Bool=false, kwargs...)
-        FullSol && return GetSol(θ, HistoryFunction, SplitterFunction; tol=tol, max_t=max_t, meth=meth, tstops=ts, constant_lags=constant_lags, dependent_lags=dependent_lags, kwargs...)
+        FullSol && return GetSol(θ, HistoryFunction, SplitterFunction; tol=tol, max_t=max_t, meth=meth, constant_lags=constant_lags, dependent_lags=dependent_lags, kwargs...)
         sol = GetSol(θ, HistoryFunction, SplitterFunction; tol=tol, max_t=max_t, meth=meth, save_everystep=false, save_start=false, save_end=true, constant_lags=constant_lags, dependent_lags=dependent_lags, kwargs...)
         ObservationFunction(sol.u[end], sol.t[end], θ)
     end
@@ -349,7 +352,7 @@ function _GetModelFast(func::AbstractDDEFunction{T}, SplitterFunction::Function,
         FullSol && return GetSol(θ, HistoryFunction, SplitterFunction; tol=tol, max_t=max_t, meth=meth, tstops=ts, constant_lags=constant_lags, dependent_lags=dependent_lags, kwargs...)
         sol = GetSol(θ, HistoryFunction, SplitterFunction; tol=tol, max_t=max_t, meth=meth, saveat=ts, constant_lags=constant_lags, dependent_lags=dependent_lags, kwargs...)
         length(sol.u) != length(ts) && throw("DDE integration failed, maybe try using a lower tolerance value. θ=$θ.")
-        [ObservationFunction(sol.u[i], sol.t[i], θ) for i in eachindex(ts)] |> Reduction
+        [ObservationFunction(sol.u[i], sol.t[i], θ) for i in _TimeOrder(ts)] |> Reduction
     end
     # MakeCustom(DelayDEmodel, Domain; Meta=(func, SplitterFunction, ObservationFunction, callback, HistoryFunction), verbose=false)
     Meta = (func, SplitterFunction, ObservationFunction, callback, HistoryFunction)
@@ -426,7 +429,7 @@ function ModifyODEmodel(DM::AbstractDataModel, Model::ModelMap, NewObservationFu
         FullSol && return Model.Map(x, θ; FullSol=true, kwargs...)
         sol = Model.Map(x, θ; FullSol=true, saveat=x, kwargs...)
         length(sol.u) != length(x) && throw("ODE integration failed, maybe try using a lower tolerance value. θ=$θ.")
-        [F(sol.u[i], sol.t[i], θ) for i in eachindex(x)] |> Reduction
+        [F(sol.u[i], sol.t[i], θ) for i in _TimeOrder(x)] |> Reduction
     end
     function NewODEmodel(x::Number, θ::AbstractVector{<:Number}; FullSol=false, kwargs...)
         FullSol && return Model.Map(x, θ; FullSol=true, kwargs...)

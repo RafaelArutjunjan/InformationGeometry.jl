@@ -129,7 +129,7 @@ MLEuncertStd(DM::AbstractDataModel, mle::AbstractVector=MLE(DM), F::AbstractMatr
 
 function MLEuncertStd(F::AbstractMatrix; verbose::Bool=true, kwargs...)
     # AutoMetric since significantly more performant than FisherMetric for large datasets due to reduced allocations, diagonal basically unaffected in terms of precision
-    verbose && NotPosDef(F) && "MLEuncert: FisherMetric singular, trying to estimate conservative uncertainties for non-degenerate eigendirections."
+    verbose && NotPosDef(F) && @warn "MLEuncert: FisherMetric singular, trying to estimate conservative uncertainties for non-degenerate eigendirections."
     # Conservative inverse larger than Diagonal∘pinv
     # SafeSqrt since submatrix preserving inversion not necessarily stable if pdim > DataspaceDim
     SafeSqrt.(Diagonal(ConservativeInverse(F; kwargs...)).diag)
@@ -262,7 +262,7 @@ HasEstimatedUncertainties(DM::AbstractConditionGrid) = any(HasEstimatedUncertain
 yinverrormodel(DS::AbstractFixedUncertaintyDataSet) = nothing
 xinverrormodel(DS::AbstractFixedUncertaintyDataSet) = nothing
 
-HasMissingValues(DM::AbstractConditionGrid) = any(HasEstimatedUncertainties, Conditions(DM))
+HasMissingValues(DM::AbstractConditionGrid) = any(HasMissingValues, Conditions(DM))
 HasMissingValues(DS::AbstractDataSet) = false
 
 ## Is the likelihood Gaussian?
@@ -607,4 +607,4 @@ Base.sort(DS::AbstractDataSet; rev::Bool=false, kwargs...) = (@assert xdim(DS)==
 
 
 Sparsify(DS::AbstractDataSet) = SubDataSet(DS, rand(Bool,Npoints(DS)))
-Sparsify(DM::AbstractDataModel) = SubDataSet(DM, rand(Bool,Npoints(DM)))
+Sparsify(DM::AbstractDataModel) = SubDataModel(DM, rand(Bool,Npoints(DM)))

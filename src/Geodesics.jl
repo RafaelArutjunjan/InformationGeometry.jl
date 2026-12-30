@@ -76,10 +76,7 @@ Gives the parameter value of the geodesic `sol` at which the confidence level `C
 """
 function GeodesicCrossing(DM::AbstractDataModel, sol::AbstractODESolution, Conf::Real=ConfVol(1); tol::Real=1e-15, dof::Real=DOF(DM), meth::Roots.AbstractNonBracketing=Roots.Order1B(), 
                 IC::Real=InvChisqCDF(dof,Conf), kwargs...)
-    if (tol < 1e-15)
-        start *= one(BigFloat)
-        @warn "GeodesicCrossing: Conf value not programmed for BigFloat yet."
-    end
+    tol < 1e-15 && @warn "GeodesicCrossing: Conf value not programmed for BigFloat yet."
     n = length(sol.u[1])÷2
     A = loglikelihood(DM, (@view sol(0.)[1:n])) - (1/2)*IC
     f(t) = A - loglikelihood(DM, (@view sol(t)[1:n]))
@@ -242,7 +239,7 @@ function GeodesicDistance(Metric::Function, P::AbstractVector{<:Number}, Q::Abst
 end
 
 ParamVol(sol::AbstractODESolution) = sol.t[end] - sol.t[1]
-GeodesicEnergy(DM::DataModel, sol::AbstractODESolution, Endrange::Number=sol.t[end]; kwargs...) = GeodesicEnergy(x->FisherMetric(DM,x), sol, Endrange; kwargs...)
+GeodesicEnergy(DM::AbstractDataModel, sol::AbstractODESolution, Endrange::Number=sol.t[end]; kwargs...) = GeodesicEnergy(x->FisherMetric(DM,x), sol, Endrange; kwargs...)
 function GeodesicEnergy(Metric::Function, sol::AbstractODESolution, Endrange=sol.t[end]; FullSol::Bool=false, tol::Real=1e-14, kwargs...)
     @assert length(sol.u[1]) % 2 == 0
     n = length(sol.u[1])÷2

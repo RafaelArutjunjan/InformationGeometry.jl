@@ -118,8 +118,11 @@ xdata(GDS::GeneralizedDataSet) = GetMean(dist(GDS))[1:(Npoints(GDS)*xdim(GDS))]
 ydata(GDS::GeneralizedDataSet) = GetMean(dist(GDS))[(Npoints(GDS)*xdim(GDS) +1):end]
 # sigma(GDS::GeneralizedDataSet) = Sigma(dist(GDS))
 
-xdist(GDS::GeneralizedDataSet) = isseparable(GDS) ? dist(GDS).v[1] : typeof(dist(GDS))(xdata(GDS), xsigma(GDS))
-ydist(GDS::GeneralizedDataSet) = isseparable(GDS) ? dist(GDS).v[2] : typeof(dist(GDS))(ydata(GDS), ysigma(GDS))
+xdist(GDS::GeneralizedDataSet) = isseparable(GDS) ? dist(GDS).v[1] : _BlockDist(dist(GDS), xdata(GDS), xsigma(GDS))
+ydist(GDS::GeneralizedDataSet) = isseparable(GDS) ? dist(GDS).v[2] : _BlockDist(dist(GDS), ydata(GDS), ysigma(GDS))
+_BlockDist(P::Distribution, μ::AbstractVector, σ::AbstractArray) = typeof(P)(μ, σ)
+# HealthyCovariance interprets vectors as standard deviations
+_BlockDist(P::Distributions.AbstractMvNormal, μ::AbstractVector, σ::AbstractArray) = MvNormal(μ, HealthyCovariance(σ))
 
 # not used yet
 fullsigma(DS::AbstractDataSet) = Sigma(GeneralProduct([xdist(DS), ydist(DS)])) |> _TryVectorize

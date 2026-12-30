@@ -192,7 +192,7 @@ function errormoddim(DS::UnknownVarianceDataSet; max::Int=500)
         xerrormoddim(DS) + yerrormoddim(DS)
     end
 end
-errormoddim(DM::AbstractDataModel; max::Int=pdim(DM)) = errormoddim(Data(DS); max)
+errormoddim(DM::AbstractDataModel; max::Int=pdim(DM)) = errormoddim(Data(DM); max)
 
 SplitErrorParams(DS::UnknownVarianceDataSet) = DS.errorparamsplitter
 

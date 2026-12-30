@@ -283,7 +283,7 @@ xdim(M::ModelMap)::Int = M.xyp[1]
 ydim(M::ModelMap)::Int = M.xyp[2]
 pdim(M::ModelMap)::Int = M.xyp[3]
 
-function ModelMappize(DM::AbstractNonConditionGrid; pnames::AbstractVector{<:StringOrSymb}=Symbol[])
+function ModelMappize(DM::AbstractNonConditionGrid; pnames::AbstractVector{<:StringOrSymb}=pnames(DM))
     NewMod = Predictor(DM) isa ModelMap ? Predictor(DM) : ModelMap(Predictor(DM), (xdim(DM), ydim(DM), pdim(DM)); pnames=pnames)
     NewdMod = dPredictor(DM) isa ModelMap ? dPredictor(DM) : ModelMap(dPredictor(DM), (xdim(DM), ydim(DM), pdim(DM)); pnames=pnames)
     DataModel(Data(DM), NewMod, NewdMod, MLE(DM), LogLikeMLE(DM), LogPrior(DM), true)
@@ -497,7 +497,7 @@ DecorrelationTransforms(F::AbstractMatrix, mle::AbstractVector; kwargs...) = ((E
 DecorrelationTransforms(DM::AbstractDataModel, mle::AbstractVector=MLE(DM), F::AbstractMatrix=FisherMetric(DM, mle); kwargs...) = DecorrelationTransforms(F, mle; kwargs...)
 
 
-FullDecorrelationTransforms(DM::AbstractDataModel, mle::AbstractVector=TotalLeastSquaresV(DM), F::AbstractMatrix=FullFisherMetric(DM, XP); kwargs...) = DecorrelationTransforms(F, mle; kwargs...)
+FullDecorrelationTransforms(DM::AbstractDataModel, mle::AbstractVector=TotalLeastSquaresV(DM), F::AbstractMatrix=FullFisherMetric(DM, mle); kwargs...) = DecorrelationTransforms(F, mle; kwargs...)
 
 function LinearDecorrelation(DM::AbstractDataModel, mle::AbstractVector=MLE(DM), F::AbstractMatrix=FisherMetric(DM, mle); Inverter::Function=inv, Diagonal::Bool=false, kwargs...)
     Emb, invEmb, Jac!, _ = DecorrelationTransformsWithJac(F, mle; Inverter, Diagonal)
@@ -662,12 +662,7 @@ function TransformXdata(DS::AbstractFixedUncertaintyDataSet, Emb::Function, Tran
         DataSetType(DS)(NewX, ydata(DS), ysigma(DS), dims(DS); xnames=xnames, ynames=Ynames(DS), name=name(DS))
     else
         EmbJac = xdim(DS) > 1 ? GetJac(ADmode, Emb, xdim(DS)) : GetDeriv(ADmode, Emb)
-        NewXsigma = if xsigma(DS) isa AbstractVector
-            map((xdat, xsig)->EmbJac(xdat)*xsig, WoundX(DS), Windup(xsigma(DS), xdim(DS))) # |> Reduction
-        else
-            J = reduce(BlockMatrix, map(EmbJac, WoundX(DS)))
-            J * xsigma(DS) * transpose(J)
-        end
+        NewXsigma = _PropagateUncertainty(EmbJac, WoundX(DS), xsigma(DS), xdim(DS))
         DataSetType(DS)(NewX, NewXsigma, ydata(DS), ysigma(DS), dims(DS); xnames=xnames, ynames=Ynames(DS), name=name(DS))
     end
 end
@@ -707,8 +702,19 @@ for (Name, F, Finv, TrafoName) in [(:LogXdata, :log, :exp, :log),
 end
 
 
+# Linearized error propagation for vector of standard deviations or covariance matrix
+function _PropagateUncertainty(EmbJac::Function, W::AbstractVector, σ::AbstractVector, dim::Int)
+    dim == 1 && return map((w,s)->abs(EmbJac(w))*s, W, σ)
+    Σs = map((w,s)->(J=EmbJac(w);  J*Diagonal(s.^2)*transpose(J)), W, Windup(σ, dim))
+    all(isdiag, Σs) ? map(Σ->sqrt.(diag(Σ)), Σs) : reduce(BlockMatrix, Σs)
+end
+function _PropagateUncertainty(EmbJac::Function, W::AbstractVector, Σ::AbstractMatrix, dim::Int)
+    J = dim == 1 ? Diagonal(map(EmbJac, W)) : reduce(BlockMatrix, map(EmbJac, W))
+    J * Σ * transpose(J)
+end
+
 # in-place
-EmbedModelYin(model::Function, Emb::Function) = YEmbeddedModel(y, x, θ::AbstractVector; kwargs...) = (model(y, x, θ; kwargs...);   y=Emb(y))
+EmbedModelYin(model::Function, Emb::Function) = YEmbeddedModel(y, x, θ::AbstractVector; kwargs...) = (model(y, x, θ; kwargs...);   y .= Emb(y);   nothing)
 # out-of-place
 EmbedModelYout(model::Function, Emb::Function) = YEmbeddedModel(x, θ::AbstractVector; kwargs...) = Emb(model(x, θ; kwargs...))
 
@@ -732,12 +738,7 @@ function TransformYdata(DM::AbstractDataModel, Emb::Function, TransformName::Abs
 end
 function TransformYdata(DS::AbstractFixedUncertaintyDataSet, Emb::Function, TransformName::AbstractString=GetTrafoName(Emb); ynames::AbstractVector{<:StringOrSymb}=TransformName*"(".*ynames(DS).*")", ADmode::Union{Val,Symbol}=Val(:ForwardDiff))
     NewY = Reduction(map(Emb, WoundY(DS)));    EmbJac = ydim(DS) > 1 ? GetJac(ADmode, Emb, ydim(DS)) : GetDeriv(ADmode, Emb)
-    NewYsigma = if ysigma(DS) isa AbstractVector
-        map((ydat, ysig)->EmbJac(ydat)*ysig, WoundY(DS), Windup(ysigma(DS), ydim(DS))) # |> Reduction
-    else
-        J = reduce(BlockMatrix, map(EmbJac, WoundY(DS)))
-        J * ysigma(DS) * transpose(J)
-    end
+    NewYsigma = _PropagateUncertainty(EmbJac, WoundY(DS), ysigma(DS), ydim(DS))
     if !HasXerror(DS)
         DataSetType(DS)(xdata(DS), NewY, NewYsigma, dims(DS); xnames=Xnames(DS), ynames=ynames, name=name(DS))
     else

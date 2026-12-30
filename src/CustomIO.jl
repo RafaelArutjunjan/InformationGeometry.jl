@@ -85,12 +85,14 @@ function ParamSummary(DM::AbstractDataModel, mle::AbstractVector{<:Number}=MLE(D
                                         pnames::AbstractVector{<:AbstractString}=pnames(DM), kwargs...) # vertical_crop_mode=:middle
     IsLin = try IsLinearParameter(DM) catch; nothing end
     L, U = if GetDomain(DM) isa HyperCube
-        round.(GetDomain(DM).L; sigdigits=2), round.(GetDomain(DM).U; sigdigits=2)
+        GetDomain(DM).L, GetDomain(DM).U
     else
         Fill(-Inf, pdim(DM)), Fill(Inf, pdim(DM))
     end
     Mleuncert = round.(MLEuncert(DM, mle, FisherFn(mle);verbose=false); sigdigits=15)
-    OnLowerBoundary = @. (mle-L) / (U-L) < BoundaryThreshold;    OnUpperBoundary = @. (U-mle) / (U-L) < BoundaryThreshold
+    OnBoundary(dist, width) = dist ≤ (isfinite(width) ? BoundaryThreshold * width : 1e-8)
+    OnLowerBoundary = map((l,u,m)->OnBoundary(m-l, u-l), L, U, mle);    OnUpperBoundary = map((l,u,m)->OnBoundary(u-m, u-l), L, U, mle)
+    L, U = round.(L; sigdigits=2), round.(U; sigdigits=2)
     H = [TextHighlighter((data,zeile,spalte) -> ((OnLowerBoundary[zeile] && spalte ∈ (2,3,4)) || (OnUpperBoundary[zeile] && spalte ∈ (2,4,5))), crayon"fg:red bold")]
     if !isnothing(IsLin) && any(IsLin)
         PrettyTable([1:length(pnames) pnames L Mleuncert U IsLin]; column_labels=["i", "Parameter", "Lower Bound", "MLE", "Upper Bound", "Linear Dependence"], alignment=[:c, :l, :c, :c, :c, :c], highlighters=H, display_size, kwargs...)

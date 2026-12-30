@@ -30,7 +30,7 @@ function _GetFloatTesterFunc(DM::AbstractDataModel, mle::AbstractVector, CF::Rea
     Wilks_Criterion(x::Real) = WilksCriterion(DM, muladd(x, BasisVector(Comp, length(mle)), mle), CF; dof, kwargs...)
 end
 function _GetBoolFTesterFunc(DM::AbstractDataModel, mle::AbstractVector, CF::Real; Comp::Int=1, kwargs...)
-    F_Test(x::Real) = Ftest(DM, muladd(x, BasisVector(Comp, length(mle)), mle), CF; kwargs...)
+    F_Test(x::Real) = FTest(DM, muladd(x, BasisVector(Comp, length(mle)), mle), CF; kwargs...)
 end
 function _GetFloatFTesterFunc(DM::AbstractDataModel, mle::AbstractVector, CF::Real; Comp::Int=1, kwargs...)
     F_Criterion(x::Real) = FCriterion(DM, muladd(x, BasisVector(Comp, length(mle)), mle), CF; kwargs...)
@@ -184,8 +184,8 @@ function OrthVF!(du::AbstractVector, F::Function, θ::AbstractVector{<:Number}; 
 end
 # Could try inplace Grad method into du, then divide inplace in alpha, then copy result back to du?
 
-function OrthVF(F::Function; ADmode::Union{Symbol,Val}=Val(:ForwardDiff), Grad=GetGrad(ADmode,F), alpha::AbstractVector=GetAlpha(length(θ)), kwargs...)
-    OrthogonalVectorField(θ::AbstractVector; alpha::AbstractVector=alpha, Kwargs...) = _OrthVF(Grad, θ; alpha=alpha, kwargs..., Kwargs...)
+function OrthVF(F::Function; ADmode::Union{Symbol,Val}=Val(:ForwardDiff), Grad=GetGrad(ADmode,F), kwargs...)
+    OrthogonalVectorField(θ::AbstractVector; Kwargs...) = _OrthVF(Grad, θ; kwargs..., Kwargs...)
 end
 
 """
@@ -197,6 +197,8 @@ _OrthVF!(Res::AbstractVector{<:Number}, dF::Function, θ::AbstractVector{<:Numbe
 
 # Unlike _turn!, does NOT normalize result
 function _unsafe_turn!(Res::AbstractVector, S::AbstractVector, α::AbstractVector)
+    # Avoid division by zero if component of S vanishes
+    length(S) == 2 && return @inbounds ((s1, s2) = (S[1], S[2]);  Res[1] = α[1]*s2;  Res[2] = α[2]*s1;  Res)
     P = prod(S)
     @inbounds for i in eachindex(Res)
         Res[i] = α[i]*P/S[i]
@@ -407,7 +409,7 @@ function GenerateBoundary2(DM::AbstractDataModel, U0::AbstractVector{<:Number}; 
     CheatingOrth!(du::AbstractVector, dF::AbstractVector) = @inbounds (du[1] = dF[2];   du[2] = -dF[1];   normalize!(du))
     Grad! = GetGrad!(ADmode, EmbLikelihood);    GradCache = copy(u0)
     IntCurveODE!(du, u, p, t) = (Grad!(GradCache, u);  CheatingOrth!(du, GradCache))
-    g!(resid, u, p, t)  =  (resid[1] = LogLikeOnBoundary - Emblikelihood(u))
+    g!(resid, u, p, t)  =  (resid[1] = LogLikeOnBoundary - EmbLikelihood(u))
     terminatecondition(u, t, integrator) = u[2] - u0[2]
     # TerminateCondition only on upwards crossing --> supply two different affect functions, leave second free I
     CB = ContinuousCallback(terminatecondition,terminate!,nothing)
@@ -512,7 +514,7 @@ The `Plane`s and their embedded 2D confidence boundaries are returned as the res
 function ConfidenceRegion(DM::AbstractDataModel, Confnum::Real=1.; tol::Real=1e-9, meth::AbstractODEAlgorithm=GetBoundaryMethod(tol,DM), mfd::Bool=false, verbose::Bool=true, Padding::Real=1/10,
                             Boundaries::Union{Function,Nothing}=nothing, ADmode::Val=Val(:ForwardDiff), parallel::Bool=true, Dirs::Tuple{Int,Int,Int}=(1,2,3), N::Int=30, dof::Int=DOF(DM), kwargs...)
     if pdim(DM) == 1
-        ConfidenceInterval1D(DM, Confnum; tol)
+        ConfidenceInterval1D(DM, Confnum; tol, dof)
     elseif pdim(DM) == 2
         GenerateBoundary(DM, FindConfBoundary(DM, Confnum; tol, dof); tol, Boundaries, meth, mfd, ADmode, kwargs...)
     else
@@ -556,7 +558,7 @@ function StructurallyIdentifiable(DM::AbstractDataModel, mle::AbstractVector{<:N
     end;    S, Vt
 end
 
-IsStructurallyIdentifiable(DM::AbstractDataModel, args...; kwargs...) = all(x->x>0, StructurallyIdentifiable(DM, args...; kwargs...)[1])
+IsStructurallyIdentifiable(DM::AbstractDataModel, args...; threshold::Real=1e-10, kwargs...) = all(x->x≥threshold, StructurallyIdentifiable(DM, args...; threshold, kwargs...)[1])
 
 """
     IdentifiabilityReport(DM::AbstractDataModel, mle::AbstractVector=MLE(DM); threshold::Real=1e-10, pnames=pnames(DM), kwargs...)
@@ -750,9 +752,9 @@ function VariancePropagation(DM::AbstractDataModel, mle::AbstractVector, C::Abst
     VarSqrt1(X::AbstractVector{<:Number}) = (Jf = embeddingMatrix(DM, normalparamsNoXs, X);   map((J,x)->Sqrt((J * C * transpose(J))[1], x), JacobianWindup(Jf, ydim), X))
 
     VarCholeskyN(x::AbstractVector{<:Number}) = (J = dModel(x, normalparamsNoXs)*SplitterJ;   CholeskyU(J * C * transpose(J), x))
-    VarCholeskyN(X::AbstractVector{AbstractVector{<:Number}}) = (Jf = embeddingMatrix(DM, normalparamsNoXs, X);   map((J,x)->CholeskyU(J * C * transpose(J), x), JacobianWindup(Jf, ydim), X))
+    VarCholeskyN(X::AbstractVector{<:AbstractVector{<:Number}}) = (Jf = embeddingMatrix(DM, normalparamsNoXs, X);   map((J,x)->CholeskyU(J * C * transpose(J), x), JacobianWindup(Jf, ydim), X))
     VarSqrtN(x::AbstractVector{<:Number}) = (J = dModel(x, normalparamsNoXs)*SplitterJ;   R = Sqrt((J * C * transpose(J))[1], x))
-    VarSqrtN(X::AbstractVector{AbstractVector{<:Number}}) = (Jf = embeddingMatrix(DM, normalparamsNoXs, X);   map((J,x)->Sqrt((J * C * transpose(J))[1], x), JacobianWindup(Jf, ydim), X))
+    VarSqrtN(X::AbstractVector{<:AbstractVector{<:Number}}) = (Jf = embeddingMatrix(DM, normalparamsNoXs, X);   map((J,x)->Sqrt((J * C * transpose(J))[1], x), JacobianWindup(Jf, ydim), X))
     xdim == 1 ? (ydim > 1 ? VarCholesky1 : VarSqrt1) : (ydim > 1 ? VarCholeskyN : VarSqrtN)
 end
 function VariancePropagation(DM::AbstractDataModel, mle::AbstractVector=MLE(DM), confnum::Real=1; Confnum::Real=confnum, dof::Int=DOF(DM), Inverter::Function=pinv,
@@ -805,7 +807,7 @@ function ConfidenceRegionVolume(DM::AbstractDataModel, Confnum::Real; N::Int=Int
             # For pdim == 2, Bounding box from confidence region more performant than ProfileLikelihood
             ConstructCube(ConfidenceRegion(DM,Confnum;tol=1e-6); Padding=1e-2)
         else
-            ProfileBox(DM, InterpolatedProfiles(ProfileLikelihood(DM, Confnum+2; plot=false)), Confnum; Padding=1e-2)
+            ProfileBox(DM, InterpolatedProfiles(ParameterProfiles(DM, Confnum+2; plot=false)), Confnum; Padding=1e-2)
         end
         return IntegrateOverConfidenceRegion(DM, Domain, Confnum, z->GeometricDensity(DM,z; kwargs...); N=N, WE=WE, kwargs...)
     end
@@ -823,7 +825,7 @@ function ConfidenceRegionVolume(DM::AbstractDataModel, Tup::Tuple{<:AbstractVect
     ConfidenceRegionVolume(DM, Tup[1], Tup[2]; N=N, WE=WE, Approx=Approx, kwargs...)
 end
 function ConfidenceRegionVolume(DM::AbstractDataModel, Planes::AbstractVector{<:Plane}, sols::AbstractVector{<:AbstractODESolution}, Confnum::Real=GetConfnum(DM,Planes,sols); N::Int=Int(1e5), WE::Bool=true, Approx::Bool=false, kwargs...)
-    # Domain = ProfileBox(DM, InterpolatedProfiles(ProfileLikelihood(DM, Confnum+2; plot=false)), Confnum; Padding=1e-2)
+    # Domain = ProfileBox(DM, InterpolatedProfiles(ParameterProfiles(DM, Confnum+2; plot=false)), Confnum; Padding=1e-2)
     Domain = ConstructCube(Planes, sols; Padding=1e-2)
     if Approx
         IntegrateOverApproxConfidenceRegion(DM, Domain, Planes, sols, GeometricDensity(DM); N=N, WE=WE)
@@ -848,29 +850,29 @@ function CoordinateVolume(DM::AbstractDataModel, Confnum::Real; N::Int=Int(1e5),
             # For pdim == 2, Bounding box from confidence region more performant than ProfileLikelihood
             ConstructCube(ConfidenceRegion(DM,Confnum;tol=1e-6); Padding=1e-2)
         else
-            ProfileBox(DM, InterpolatedProfiles(ProfileLikelihood(DM, Confnum+2; plot=false)), Confnum; Padding=1e-2)
+            ProfileBox(DM, InterpolatedProfiles(ParameterProfiles(DM, Confnum+2; plot=false)), Confnum; Padding=1e-2)
         end
-        return IntegrateOverConfidenceRegion(DM, Domain, Confnum, ((z::T) where {T<:Number}) -> one(T); N=N, WE=WE, kwargs...)
+        return IntegrateOverConfidenceRegion(DM, Domain, Confnum, z->one(eltype(z)); N=N, WE=WE, kwargs...)
     end
 end
 function CoordinateVolume(DM::AbstractDataModel, sol::AbstractODESolution; N::Int=Int(1e5), WE::Bool=true, Approx::Bool=false, kwargs...)
     @assert pdim(DM) == length(sol.u[1]) == 2
     Domain = ConstructCube(sol; Padding=1e-2)
     if Approx
-        IntegrateOverApproxConfidenceRegion(DM, Domain, sol, ((z::T) where {T<:Number}) -> one(T); N=N, WE=WE)
+        IntegrateOverApproxConfidenceRegion(DM, Domain, sol, z->one(eltype(z)); N=N, WE=WE)
     else
-        IntegrateOverConfidenceRegion(DM, Domain, GetConfnum(DM, sol), ((z::T) where {T<:Number}) -> one(T); N=N, WE=WE, kwargs...)
+        IntegrateOverConfidenceRegion(DM, Domain, GetConfnum(DM, sol), z->one(eltype(z)); N=N, WE=WE, kwargs...)
     end
 end
 function CoordinateVolume(DM::AbstractDataModel, Tup::Tuple{<:AbstractVector{<:Plane},<:AbstractVector{<:AbstractODESolution}}; N::Int=Int(1e5), WE::Bool=true, Approx::Bool=false, kwargs...)
     CoordinateVolume(DM, Tup[1], Tup[2]; N=N, WE=WE, Approx=Approx, kwargs...)
 end
 function CoordinateVolume(DM::AbstractDataModel, Planes::AbstractVector{<:Plane}, sols::AbstractVector{<:AbstractODESolution}, Confnum::Real=GetConfnum(DM,Planes,sols); N::Int=Int(1e5), WE::Bool=true, Approx::Bool=false, kwargs...)
-    Domain = ProfileBox(DM, InterpolatedProfiles(ProfileLikelihood(DM, Confnum+2; plot=false)), Confnum; Padding=1e-2)
+    Domain = ProfileBox(DM, InterpolatedProfiles(ParameterProfiles(DM, Confnum+2; plot=false)), Confnum; Padding=1e-2)
     if Approx
-        IntegrateOverApproxConfidenceRegion(DM, Domain, Planes, sols, ((z::T) where {T<:Number}) -> one(T); N=N, WE=WE)
+        IntegrateOverApproxConfidenceRegion(DM, Domain, Planes, sols, z->one(eltype(z)); N=N, WE=WE)
     else
-        IntegrateOverConfidenceRegion(DM, Domain, Confnum, ((z::T) where {T<:Number}) -> one(T); N=N, WE=WE, kwargs...)
+        IntegrateOverConfidenceRegion(DM, Domain, Confnum, z->one(eltype(z)); N=N, WE=WE, kwargs...)
     end
 end
 
@@ -1419,8 +1421,8 @@ function CrossValidation(DM::AbstractDataModel, keeps::AbstractVector{<:Abstract
     DMs = [DataModel(Data(DM)[keeper], Predictor(DM), dPredictor(DM), MLE(DM), LogPrior(DM)) for keeper in keeps]
     Res = eltype(MLE(DM))[]
     for (i, keeper) in enumerate(keeps)
-        newpoints = map(!, keeper)
-        res = InnerProduct(Diagonal(WoundInvCov(DM)[newpoints]), WoundY(DM)[newpoints] - EmbeddingMap(DMs[i], MLE(DMs[i]), WoundX(DM)[newpoints])) |> sqrt
+        newdata = Data(DM)[map(!, keeper)]
+        res = InnerProduct(yInvCov(newdata), ydata(newdata) - EmbeddingMap(DMs[i], MLE(DMs[i]), WoundX(newdata))) |> sqrt
         push!(Res, res)
     end
     Res, Measurements.measurement(mean(Res), std(Res)/sqrt(length(Res)))

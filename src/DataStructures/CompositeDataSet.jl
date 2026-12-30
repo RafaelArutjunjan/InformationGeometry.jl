@@ -96,7 +96,7 @@ struct CompositeDataSet{SharedYdim,IndividualYdim} <: AbstractFixedUncertaintyDa
     function CompositeDataSet(pDSs::AbstractVector{<:AbstractDataSet}; kwargs...)
         !all(DS->xdim(DS)==xdim(pDSs[1]), pDSs) && throw("Inconsistent dimensionality of x-data between data containers.")
         DSs = reduce(vcat, map(SplitDS, pDSs))
-        InvCov = mapreduce(yInvCov, BlockMatrix, DSs) |> HealthyCovariance
+        InvCov = BlockMatrix(map(yInvCov, DSs)) |> HealthyCovariance
         CompositeDataSet(DSs, InvCov, logdet(InvCov), unique(mapreduce(WoundX, vcat, DSs)), Val(all(DS->ydim(DS)==ydim(DSs[1]), DSs)); kwargs...)
     end
     function CompositeDataSet(DSs::AbstractVector{<:AbstractDataSet}, InvCov::AbstractMatrix, logdetInvCov::Real, WoundX::AbstractVector, SharedYdim::Val; name::StringOrSymb=Symbol(), kwargs...)
@@ -110,7 +110,7 @@ end
 
 function (::Type{T})(DS::CompositeDataSet; kwargs...) where T<:Number
     DSs = T.(Data(DS))
-    InvCov = mapreduce(yInvCov, BlockMatrix, DSs) |> HealthyCovariance
+    InvCov = BlockMatrix(map(yInvCov, DSs)) |> HealthyCovariance
     CompositeDataSet(DSs, InvCov, logdet(InvCov), unique(mapreduce(WoundX, vcat, DSs)), Val(all(DS->ydim(DS)==ydim(DSs[1]), DSs)); name=name(DS), kwargs...)
 end
 
@@ -129,7 +129,7 @@ function CompositeDataSet(xdf::AbstractDataFrame, ydf::AbstractDataFrame, sigdf:
 end
 function CompositeDataSet(xdf::AbstractArray, ydf::AbstractMatrix, sigdf::AbstractMatrix; kwargs...)
     @assert size(ydf) == size(sigdf)
-    @assert length(xdf) == size(ydf,1)
+    @assert size(xdf,1) == size(ydf,1)
     CompositeDataSet(DataFrame(xdf isa AbstractMatrix ? xdf : [xdf], CreateSymbolNames(size(xdf,2), "x")), DataFrame(ydf, CreateSymbolNames(size(ydf,2), "y")), DataFrame(sigdf, :auto); kwargs...)
 end
 
@@ -180,7 +180,7 @@ end
 
 ysigma(CDS::CompositeDataSet; kwargs...) = map(x->ysigma(x; kwargs...), Data(CDS)) |> BlockReduce |> _TryVectorize
 xsigma(CDS::CompositeDataSet; kwargs...) = map(x->xsigma(x; kwargs...), Data(CDS)) |> BlockReduce |> _TryVectorize
-yInvCov(CDS::CompositeDataSet; kwargs...) = mapreduce(x->yInvCov(x; kwargs...), BlockMatrix, Data(CDS))
+yInvCov(CDS::CompositeDataSet; kwargs...) = CDS.InvCov
 
 Npoints(CDS::CompositeDataSet) = mapreduce(Npoints, +, Data(CDS))
 ydim(CDS::CompositeDataSet) = mapreduce(ydim, +, Data(CDS))
@@ -189,7 +189,7 @@ xdim(CDS::CompositeDataSet) = xdim(Data(CDS)[1])
 WoundX(CDS::CompositeDataSet) = CDS.WoundX
 logdetInvCov(CDS::CompositeDataSet) = CDS.logdetInvCov
 
-DataspaceDim(CDS::CompositeDataSet) = mapreduce(DS->Npoints(DS)*ydim(DS), +, Data(CDS))
+DataspaceDim(CDS::CompositeDataSet) = size(CDS.InvCov, 1)
 
 xnames(CDS::CompositeDataSet) = Xnames(CDS) .|> string
 ynames(CDS::CompositeDataSet) = Ynames(CDS) .|> string
@@ -204,7 +204,7 @@ HasMissingValues(CDS::CompositeDataSet) = !allequal(Npoints, Data(CDS))
 
 
 function InformNames(CDS::CompositeDataSet, xnames::AbstractVector{<:StringOrSymb}, ynames::AbstractVector{<:StringOrSymb})
-    CompositeDataSet(InformNames(Data(CDS), xnames, ynames))
+    CompositeDataSet(InformNames(Data(CDS), xnames, ynames); name=name(CDS))
 end
 function InformNames(DSs::AbstractVector{T}, xnames::AbstractVector{<:StringOrSymb}, ynames::AbstractVector{<:StringOrSymb}) where T<:AbstractDataSet
     # Use InformNames for single DataSet recursively

@@ -271,7 +271,7 @@ export ExpectedInvariantVolume, GeodesicRadius, CoordinateDistortion, Sensitivit
 export Pullback, Pushforward
 export AIC, AICc, BIC, CAIC, CAICF, ModelComparison, IsLinearParameter, IsLinear, LeastInformativeDirection
 
-export FindConfBoundaryOnPlane, LinearCuboid, IntersectCube, IntersectRegion, MincedBoundaries, ConfidenceBoundary
+export FindConfBoundaryOnPlane, LinearCuboid, IntersectCube, IntersectRegion, MincedBoundaries
 export ContourDiagram, ContourDiagramLowerTriangular
 
 export ApproxInRegion, ShadowTheatre, CastShadow, CrossValidation
@@ -333,7 +333,7 @@ export PlotScalar, PlotLogLikelihood, Plot2DVF
 export PlotScalarSlices, PlotVFSlices
 export ResidualStandardError, PlotEllipses
 export ParameterPlot, PlotErrorModel, TracePlot
-export Deplanarize, VisualizeSols, VisualizeGeos, VisualizeSolPoints, ConstructAmbientSolution
+export Deplanarize, VisualizeSols, VisualizeGeos, VisualizeSolPoints
 export ConfidenceBands, ApproxConfidenceBands, PlotConfidenceBands, ConfidenceBandWidth, PredictionEnsemble, PlotMatrix
 export XCube, PropagateUncertainty
 export EvaluateAlongGeodesic, PlotAlongGeodesic, EvaluateAlongCurve, PlotAlongCurve, PhaseSpacePlot
