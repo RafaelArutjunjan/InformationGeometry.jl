@@ -71,6 +71,31 @@ dM = DetermineDmodel(DS, M)
 dm = DataModel(DS, M, dM)
 
 TestDataModelQuantities(dm)
+TestDataModelQuantities(InplaceDM(dm))
+
+## Symbolic versions of custom models are evaluated separately for each x
+DS2 = DataSet([1,2,3], [4,1,5,2,6.5,3.5], [0.5,0.5,0.45,0.45,0.6,0.6], (3,1,2))
+M2 = ModelMap((x, p)->reduce(vcat, [[p[1]*z, p[2]*z^2] for z in x]), (1,2,2); IsCustom=true)
+Min = ModelMap((y, x, p)->y .= p[1] .*x .+ p[2], (1,1,2); IsCustom=true)
+for (ds, m) in ((DS, M), (DS2, M2), (DS, Min))
+    d = DataModel(ds, m, [1.3, 0.7], true)
+    for D in (InplaceDM(d), OptimizedDM(d), DataModel(ds, m, [1.3, 0.7], true; ADmode=Val(:Symbolic)))
+        @test EmbeddingMap(D, MLE(d)) ≈ EmbeddingMap(d, MLE(d))
+        @test EmbeddingMatrix(D, MLE(d)) ≈ EmbeddingMatrix(d, MLE(d))
+    end
+end
+# Custom models which mix x-values have no such version
+Mmix = ModelMap((x, p)->p[1] .* cumsum(x) .+ p[2], (1,1,2); IsCustom=true)
+dmix = DataModel(DS, Mmix, [1.3, 0.7], true)
+@test_throws AssertionError InplaceDM(dmix)
+@test OptimizedDM(dmix) === dmix
+@test EmbeddingMatrix(DataModel(DS, Mmix, [1.3, 0.7], true; ADmode=Val(:Symbolic)), [1.3, 0.7]) ≈ [1 1; 3 1; 6 1; 10 1]
+
+## In-place models must write to y instead of rebinding it
+@test_throws ArgumentError ModelMap((y, x::Real, p)->y = p[1] * x + p[2])
+@test_throws ArgumentError ModelMap((y, x, p)->y = p[1] .* x .+ p[2])
+@test_throws ArgumentError ModelMap((y, x, p)->y = [p[1]*x, p[2]*x], (1,2,2))
+@test ModelMap((y, x, p)->y .= NaN, (1,1,2)) isa ModelMap
 
 ## inplace model
 Mreal_only = ModelMap((y, x::Real, p)->y .= p[1] * x .+ p[2])

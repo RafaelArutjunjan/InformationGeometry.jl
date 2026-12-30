@@ -899,7 +899,7 @@ mutable struct ParameterProfiles <: AbstractProfiles
         inds = sort(Inds)
         FullProfs = ProfileLikelihood(DM, Confnum, inds; plot=false, SaveTrajectories, IsCost, dof, MLE, kwargs...)
         Profs = SaveTrajectories ? getindex.(FullProfs,1) : FullProfs
-        Trajs = SaveTrajectories ? getindex.(FullProfs,2) : Fill(nothing, length(inds))
+        Trajs = SaveTrajectories ? getindex.(FullProfs,2) : fill(nothing, length(inds)) # not Fill, since entries are inserted below
         if !(inds == 1:length(MLE))
             EmptyProf = VectorOfArray([Profs[1][1,i] isa Bool ? falses(1) : typeof(Profs[1][1,i])[NaN] for i in axes(Profs[1],2)])
             EmptyTraj = SaveTrajectories ? [(C=copy(MLE);   C .= NaN;   C)] : nothing

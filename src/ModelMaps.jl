@@ -51,6 +51,17 @@ function CheckIfIsCustom(model::Function, startp::AbstractVector, xyp::Tuple, Is
     end
 end
 
+# Catch in-place models which only rebind `y = ...` and thus never store their predictions.
+function _CheckWritesOutput(model!::Function, startp::AbstractVector, xyp::Tuple{Int,Int,Int})
+    marker = -1.2345678912345e300
+    for x in (xyp[1] == 1 ? (0.5, [0.5]) : (fill(0.5, xyp[1]),))
+        Y = fill(marker, max(1, xyp[2]))
+        try   model!(Y, x, startp)   catch;  continue   end
+        all(==(marker), Y) && throw(ArgumentError("In-place model (y,x,θ) never writes to y. Use `y .= ...` or `y[i] = ...` instead of `y = ...`, which only rebinds the local variable."))
+        return nothing
+    end
+end
+
 function ConstructModelxyp(model::Function; max::Int=MaxArgLen)
     xp = GetArgSize(model; max)
     (xp[1], length(_TestOut(model, GetStartP(xp[2]), xp[1])), xp[2])
@@ -104,6 +115,7 @@ struct ModelMap{Inplace, Custom, FuncType<:Function}
     function ModelMap(model::Function, InDomain::Union{Nothing,Function}, Domain::Union{Cuboid,Nothing}, xyp::Tuple{Int,Int,Int}; name::StringOrSymb=Symbol(), Meta=nothing, 
                             startp::AbstractVector{<:Number}=isnothing(Domain) ? GetStartP(xyp[3]) : ElaborateGetStartP(Domain, InDomain), pnames::AbstractVector{<:StringOrSymb}=GetParameterNames(startp),
                             inplace::Bool=isinplacemodel(model), IsCustom::Bool=CheckIfIsCustom(model, startp, xyp, inplace), TrySymbolic::Bool=true, SymbolicCache=(TrySymbolic ? ToExpr(model, xyp) : nothing), kwargs...)
+        inplace && _CheckWritesOutput(model, startp, xyp)
         ModelMap(model, InDomain, Domain, xyp, pnames, Val(inplace), Val(IsCustom), name, Meta, SymbolicCache; kwargs...)
     end
     "Construct new ModelMap from function `F` with data from `M`."

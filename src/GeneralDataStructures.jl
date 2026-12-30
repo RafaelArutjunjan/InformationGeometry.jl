@@ -409,8 +409,15 @@ function DetermineDmodel(DS::AbstractDataSet, model::Function; custom::Bool=fals
     end
     (inplace ? AutoDiffDmodelInplace : AutoDiffDmodel)(DS, model; custom, ADmode, kwargs...)
 end
-function DetermineDmodel(DS::AbstractDataSet, M::ModelMap; custom::Bool=iscustommodel(M), inplace::Bool=isinplacemodel(M), makeinplace::Bool=inplace, kwargs...)
-    ModelMap(DetermineDmodel(DS, M.Map; custom, inplace, makeinplace, kwargs...), M; inplace=makeinplace)
+function DetermineDmodel(DS::AbstractDataSet, M::ModelMap; custom::Bool=iscustommodel(M), inplace::Bool=isinplacemodel(M), makeinplace::Bool=inplace, ADmode::Union{Symbol,Val}=Val(:ForwardDiff), kwargs...)
+    if ADmode === :Symbolic || ADmode isa Val{:Symbolic}
+        # Already returns ModelMap with correct inplace and custom information
+        Symbolic_dmodel = OptimizeModel(DS, M; inplace=makeinplace)[2]
+        !isnothing(Symbolic_dmodel) && return Symbolic_dmodel
+        @info "Falling back to ForwardDiff for model jacobian."
+        ADmode = Val(:ForwardDiff)
+    end
+    ModelMap(DetermineDmodel(DS, M.Map; custom, inplace, makeinplace, ADmode, kwargs...), M; inplace=makeinplace)
 end
 
 """

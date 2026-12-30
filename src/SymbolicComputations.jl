@@ -146,7 +146,20 @@ OptimizeModel(DS::AbstractDataSet, model::ModelOrFunction; kwargs...) = Optimize
 OptimizeModel(model::Function, xyp::Tuple{Int,Int,Int}; kwargs...) = _OptimizeModel(model, xyp; kwargs...)
 function OptimizeModel(M::ModelMap, xyp::Tuple{Int,Int,Int}=M.xyp; inplace::Bool=(xyp[2] > 1), kwargs...)
     model, dmodel = _OptimizeModel(M, xyp; inplace=inplace, kwargs...)
-    (!isnothing(model) && !isnothing(dmodel)) ? (ModelMap(model, M; inplace=(inplace && (xyp[2] > 1))), ModelMap(dmodel, M; inplace=inplace)) : (nothing, nothing)
+    (isnothing(model) || isnothing(dmodel)) && return nothing, nothing
+    # Symbolic expressions are generated for a single x, i.e. the result never uses a custom embedding
+    Model = ModelMap(model, M; inplace=(inplace && (xyp[2] > 1)), IsCustom=false)
+    iscustommodel(M) && !_IsPointwise(M, Model, xyp) && return nothing, nothing
+    Model, ModelMap(dmodel, M; inplace=inplace, IsCustom=false)
+end
+
+# Custom models can mix different x-values, which cannot be represented by evaluating each x separately.
+function _IsPointwise(M::ModelMap, Pointwise::ModelMap, xyp::Tuple{Int,Int,Int}; n::Int=3)
+    try
+        θ = ElaborateGetStartP(M);    X = [xyp[1] == 1 ? rand() : rand(xyp[1]) for _ in 1:n]
+        Y = isinplacemodel(M) ? (Res = fill(NaN, n*xyp[2]);  M(Res, X, θ);  Res) : M(X, θ)
+        Y ≈ reduce(vcat, [Pointwise(x, θ) for x in X])
+    catch;  false   end
 end
 
 function _OptimizeModel(model::ModelOrFunction, xyp::Tuple{Int,Int,Int}; inplace::Bool=false, timeout::Real=5, parallel::Bool=false, kwargs...)
@@ -156,6 +169,8 @@ function _OptimizeModel(model::ModelOrFunction, xyp::Tuple{Int,Int,Int}; inplace
     X, Y, θ = SymbolicArguments(xyp)
     # Need to make sure that modelexpr is of type Vector{Num}, not just Num
     !(modelexpr isa AbstractVector{<:Num}) && (modelexpr = [modelexpr])
+    # E.g. custom models which misinterpret the components of a single x as multiple x-values
+    length(modelexpr) != xyp[2] && return nothing, nothing
     # Exclude custom array types like StaticArray in Symbolics
     derivative = Symbolics.jacobian(convert(Array,modelexpr), θ; simplify=true)
 
