@@ -1145,7 +1145,7 @@ function ReoptimizeProfile(DM::AbstractDataModel, P::ParameterProfiles, inds::Ab
     @assert HasTrajectories(P);     @assert Multistart == 0
     @assert 1 ≤ length(inds) ≤ length(MLE) && allunique(inds) && all(1 .≤ inds .≤ length(MLE)) && issorted(inds)
     Prog = Progress(length(inds); enabled=showprogress, desc="Computing Profiles... "*(parallel ? "(parallel, $(nworkers()) workers) " : ""), dt=1, showspeed=true)
-    FullProfs = (parallel ? progress_pmap : progress_map)(i->GetProfile(DM, i, getindex.(Trajectories(P)[i],i); adaptive=false, SavedPs=Trajectories(P)[i], verbose, Multistart, MLE, kwargs...), inds; progress=Prog)
+    FullProfs = (parallel ? progress_pmap : progress_map)(i->GetProfile(DM, i, getindex.(Trajectories(P)[i],i); adaptive=false, SavedPs=Trajectories(P)[i], verbose, Multistart, MLE, IsCost, dof, SaveTrajectories, kwargs...), inds; progress=Prog)
 
     Profs = SaveTrajectories ? getindex.(FullProfs,1) : FullProfs
     Trajs = SaveTrajectories ? getindex.(FullProfs,2) : Fill(nothing, length(inds))
@@ -1190,7 +1190,7 @@ function IntegrationParameterProfiles(DM::AbstractDataModel, confnum::Real=2, in
     @assert length(MLE) ≥ pdim(DM) # Allow for method reuse with FullParameterProfiles
 
     Prog = Progress(length(inds); enabled=showprogress, desc="Computing Profiles... "*(parallel ? "(parallel, $(nworkers()) workers) " : ""), dt=1, showspeed=true)
-    FullProfs = (parallel ? progress_pmap : progress_map)(i->GetIntegrationProfile(DM, i, Float64[]; MLE, Confnum, IsCost, dof, verbose, kwargs...), inds; progress=Prog)
+    FullProfs = (parallel ? progress_pmap : progress_map)(i->GetIntegrationProfile(DM, i, Float64[]; MLE, Confnum, IsCost, dof, SaveTrajectories, verbose, kwargs...), inds; progress=Prog)
 
     Profs = SaveTrajectories ? getindex.(FullProfs,1) : FullProfs
     Trajs = SaveTrajectories ? getindex.(FullProfs,2) : Fill(nothing, length(inds))
@@ -1612,14 +1612,14 @@ end
         dof = get(plotattributes, :dof, DOF(PV))
         MaxLevel = get(plotattributes, :MaxLevel, maximum(view(Profiles(PV).u[2],GetConverged(Profiles(PV))); init=-Inf))
         sorted_conf = sort(Confnum; rev=true)
-        for (j,Thresh) in Iterators.zip(sorted_conf, convert.(eltype(MLE(PV)), icdfThreshold.(dof, sorted_conf)))
+        for (j,(Conf,Thresh)) in enumerate(Iterators.zip(sorted_conf, convert.(eltype(MLE(PV)), icdfThreshold.(dof, sorted_conf))))
             if Thresh < MaxLevel
                 @series begin
                     st := :hline
                     line --> :dash
                     lw := 1.5
                     linecolor := palette(:viridis, length(Confnum); rev=true)[j]
-                    label --> "$(j)σ level, dof=$dof"
+                    label --> "$(Conf)σ level, dof=$dof"
                     [Trafo.(Thresh)]
                 end
             end
@@ -2019,7 +2019,7 @@ end
 Plots 2D profile likelihood for two indices `FixedInds=[i,j]` and returns computed values as a matrix `[X Y L]`.
 """
 function Profiles2D(DM::AbstractDataModel, FixedInds::AbstractVector{<:Int}, Cube::HyperCube; N::Int=30, MLE::AbstractVector=MLE(DM), PlotKwargs=(;), Domain=GetDomain(DM), 
-            CostFunction::Function=Negloglikelihood(DM), loglikeMLE::Real=LogLikeMLE(DM), Trafo::Function=identity, ProfileTransform::Function=NegLs->2*(loglikeMLE + NegLs), plot::Bool=isloaded(:Plots), kwargs...)
+            CostFunction::Function=Negloglikelihood(DM), loglikeMLE::Real=LogLikeMLE(DM), Trafo::Function=identity, ProfileTransform::Function=NegLs->2*(loglikeMLE + NegLs), plot::Bool=isloaded(:Plots), pnames=nothing, kwargs...) # Catch pnames from FullProfiles2D
     @assert length(Cube) == length(FixedInds) == 2 && allunique(FixedInds) && all(1 .≤ FixedInds .≤ length(MLE))
     OptimizeIdxs = Drop(1:length(MLE), FixedInds)
     ProfileFunction = Z::AbstractVector->PartialMinimization(CostFunction, (X=copy(MLE);  X[FixedInds] .= Z;  X), OptimizeIdxs; Domain, kwargs...)

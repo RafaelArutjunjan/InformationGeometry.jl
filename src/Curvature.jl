@@ -380,7 +380,10 @@ function SFFNormSquared(II::AbstractMatrix{<:AbstractVector{<:Number}}, g::Abstr
 end
 function SFFNormSquared(IItuple::Tuple{<:AbstractMatrix{<:AbstractVector{<:Number}},<:AbstractMatrix{<:AbstractMatrix}}, g::AbstractMatrix{<:Number}, g⁻¹::AbstractMatrix{<:Number}, Λ::AbstractMatrix{<:Number}, Λ⁻¹::AbstractMatrix{<:Number}=inv(Λ))
     IIμ, IIΛ = IItuple
-    @tullio γ² := g⁻¹[i,k] * g⁻¹[j,l] * _AmbientMetric(Λ, Λ⁻¹, IIμ[i,j], IIΛ[i,j], IIμ[k,l], IIΛ[k,l])
+    # return @tullio γ² := g⁻¹[i,k] * g⁻¹[j,l] * _AmbientMetric(Λ, Λ⁻¹, IIμ[i,j], IIΛ[i,j], IIμ[k,l], IIΛ[k,l])
+    ### Same as contraction of _AmbientMetric(Λ, Λ⁻¹, IIμ[i,j], IIΛ[i,j], IIμ[k,l], IIΛ[k,l]) but computes each matrix product only once
+    n = axes(g⁻¹,1);    ΛIIμ = map(v->Λ*v, IIμ);    WΛ = map(M->Λ⁻¹*M, IIΛ);    WΛt = map(permutedims, WΛ)
+    sum(g⁻¹[i,k] * g⁻¹[j,l] * (dot(IIμ[i,j], ΛIIμ[k,l]) + dot(WΛt[i,j], WΛ[k,l])/2) for i in n, j in n, k in n, l in n)
 end
 
 function EfronScalarCurvature(II::Union{<:Tuple,<:AbstractMatrix{<:AbstractVector{<:Number}}}, g::AbstractMatrix{<:Number}, g⁻¹::AbstractMatrix{<:Number}, Σ⁻¹::AbstractMatrix{<:Number}, args...)
@@ -406,11 +409,15 @@ function EfronMeanCurvature(IItuple::Tuple{<:AbstractMatrix{<:AbstractVector{T}}
 end
 
 function EfronRicciCurvature(II::AbstractMatrix{<:AbstractVector{<:Number}}, g::AbstractMatrix{<:Number}, g⁻¹::AbstractMatrix{<:Number}, Σ⁻¹::AbstractMatrix{<:Number}, ::Nothing=nothing, args...)
-    @tullio Ric[i,j] := g⁻¹[a,b] * dot(II[i,j], Σ⁻¹, II[a,b])
+    H = EfronMeanCurvature(II, g, g⁻¹, Σ⁻¹)
+    @tullio Ric[i,j] := g⁻¹[a,b] * dot(II[i,a], Σ⁻¹, II[j,b])
+    map(IIij->dot(IIij, Σ⁻¹, H), II) .- Ric
 end
 function EfronRicciCurvature(IItuple::Tuple{<:AbstractMatrix{<:AbstractVector{<:Number}},<:AbstractMatrix{<:AbstractMatrix}}, g::AbstractMatrix{<:Number}, g⁻¹::AbstractMatrix{<:Number}, Λ::AbstractMatrix{<:Number}, Λ⁻¹::AbstractMatrix{<:Number}=inv(Λ))
     IIμ, IIΛ = IItuple
+    Hμ, HΛ = EfronMeanCurvature(IItuple, g, g⁻¹, Λ, Λ⁻¹)
     @tullio Ric[i,j] := g⁻¹[a,b] * _AmbientMetric(Λ, Λ⁻¹, IIμ[i,a], IIΛ[i,a], IIμ[j,b], IIΛ[j,b])
+    map((μ,λ)->_AmbientMetric(Λ, Λ⁻¹, μ, λ, Hμ, HΛ), IIμ, IIΛ) .- Ric
 end
 
 function EfronRiemannCurvature(II::AbstractMatrix{<:AbstractVector{<:Number}}, g::AbstractMatrix{<:Number}, g⁻¹::AbstractMatrix{<:Number}, Σ⁻¹::AbstractMatrix{<:Number}, ::Nothing=nothing, args...)
@@ -450,10 +457,9 @@ function EfronCurvatureIsotropy(II::AbstractMatrix{<:AbstractVector{<:Number}}, 
     Hnorm² / IInorm²
 end
 function EfronCurvatureIsotropy(IItuple::Tuple{<:AbstractMatrix{<:AbstractVector{<:Number}},<:AbstractMatrix{<:AbstractMatrix}}, g::AbstractMatrix{<:Number}, g⁻¹::AbstractMatrix{<:Number}, Λ::AbstractMatrix{<:Number}, Λ⁻¹::AbstractMatrix{<:Number}=inv(Λ))
-    IIμ, IIΛ = IItuple
-    Hμ, HΛ = EfronMeanCurvature(IIμ, IIΛ, g, g⁻¹, Λ, Λ⁻¹)
+    Hμ, HΛ = EfronMeanCurvature(IItuple, g, g⁻¹, Λ, Λ⁻¹)
     Hnorm² = _AmbientMetric(Λ, Λ⁻¹, Hμ, HΛ)
-    IInorm² = SFFNormSquared(IIμ, IIΛ, g, g⁻¹, Λ, Λ⁻¹)
+    IInorm² = SFFNormSquared(IItuple, g, g⁻¹, Λ, Λ⁻¹)
     Hnorm² / IInorm²
 end
 
@@ -490,7 +496,9 @@ end
 ## Pre-whitening of II, more performant for large Σ⁻¹ with non-zero off-diagonal
 function EfronRicciCurvature2(II::AbstractMatrix{<:AbstractVector{<:Number}}, g::AbstractMatrix{<:Number}, g⁻¹::AbstractMatrix{<:Number}, Σ⁻¹::AbstractMatrix{<:Number}, ::Nothing=nothing, args...)
     L = cholesky(Σ⁻¹).L;    IIw = [L * II[i,j] for i in axes(II,1), j in axes(II,2)]
+    H = EfronMeanCurvature(IIw, g, g⁻¹)
     @tullio Ric[i,j] := g⁻¹[a,b] * dot(IIw[i,a], IIw[j,b])
+    map(IIij->dot(IIij, H), IIw) .- Ric
 end
 ## Pre-whitening of II, more performant for large Σ⁻¹ with non-zero off-diagonal
 function EfronRiemannCurvature2(II::AbstractMatrix{<:AbstractVector{<:Number}}, g::AbstractMatrix{<:Number}, g⁻¹::AbstractMatrix{<:Number}, Σ⁻¹::AbstractMatrix{<:Number}, ::Nothing=nothing, args...)
