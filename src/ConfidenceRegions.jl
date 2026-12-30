@@ -734,14 +734,8 @@ function VariancePropagation(DM::AbstractDataModel, mle::AbstractVector, C::Abst
     end
     
     # Add data uncertainty here if Validation
-    function CholeskyU(M::AbstractMatrix, x)
-        # `M` denotes the pure prediction variance
-        try     cholesky(Symmetric(YsigmaGenerator(x) .+ M)).U
-        catch err
-            !isa(err, PosDefException) && rethrow(err)
-            UpperTriangular(Diagonal(Fill(Inf, size(M,1))))
-        end
-    end
+    # `M` denotes the pure prediction variance, which is singular if some components do not depend on the parameters, e.g. for known initial values
+    CholeskyU(M::AbstractMatrix, x) = SafeCholesky(YsigmaGenerator(x) .+ M).U
     Sqrt(M::Real, x) = sqrt(YsigmaGenerator(x) + M)
     # Make sure that missings expected in data are not filtered out, e.g. by CompositeDataSet method
     embeddingMatrix(DM::AbstractDataModel, normalparamsNoXs::AbstractVector{<:Number}, X::AbstractVector) = EmbeddingMatrix(Val(true), dModel, normalparamsNoXs, X) * SplitterJ

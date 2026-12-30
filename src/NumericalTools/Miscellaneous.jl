@@ -466,6 +466,23 @@ end
 
 
 """
+    SafeCholesky(M::AbstractMatrix) -> Cholesky
+Cholesky decomposition `M = U' * U` which also works if the symmetric matrix `M` is only positive semi-definite, e.g. for covariances where some components have no uncertainty.
+The regular `cholesky` is used whenever it succeeds. Otherwise, the factor is computed from the eigendecomposition, where negative eigenvalues are attributed to rounding errors and set to zero.
+If `M` contains non-finite values and cannot be decomposed, the diagonal of `U` is `Inf`.
+"""
+function SafeCholesky(M::AbstractMatrix)
+    C = cholesky(Symmetric(M); check=false)
+    issuccess(C) && return C
+    all(isfinite, M) || return Cholesky(UpperTriangular(Matrix(Diagonal(fill(oftype(float(M[1]), Inf), size(M,1))))))
+    D, V = eigen(Symmetric(M))
+    R = qr(Diagonal(sqrt.(max.(D, 0))) * V').R
+    # Signs of rows are arbitrary in QR, choose non-negative diagonal as in regular cholesky
+    Cholesky(UpperTriangular(Diagonal(ifelse.(signbit.(diag(R)), -1, 1)) * R))
+end
+
+
+"""
     ConservativeInverse(F::AbstractMatrix; threshold::Real=1e-10, Safe::Bool=false, PreserveSubmatrix::Bool=true, Impute::Real=Inf, kwargs...)
 Computes inverse of symmetric matrix `F` based on Eigendecomposition by eliminating degenerate eigendirections with eigenvalue smaller than `threshold`.
 In order to retain conservative estimates on the diagonal of the resulting inverse, the value `Inf` is imputed for the diagonal entry corresponding to the degenerate direction.
