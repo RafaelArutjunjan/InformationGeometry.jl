@@ -5,6 +5,7 @@ module InformationGeometryMakieExt
 
     import InformationGeometry: ParameterProfilesView, IsPopulated, PlotSizer, GetConverged, Profiles, Trajectories, DOF, ApplyTrafoNames, pnames
     import InformationGeometry: IsCost, Convergify, HasPriors, icdfThreshold, latexstringFromSymbol
+    import InformationGeometry: AbstractODESolution, GetProfileTimes, CreateSymbolNames
 
     ### Taken from AlgebraOfGraphics.jl
     """
@@ -933,4 +934,130 @@ module InformationGeometryMakieExt
         Makie.streamplot!(ax, Vcomp, Intervals(C)...; colormap, gridsize=(N,N), arrow_size, kwargs...)
         fig
     end
+
+
+    """
+        VisualizeSolsMakie(sols::AbstractVector{<:AbstractODESolution}; idxs::Tuple, N::Int=500, leg::Bool=false, ModelMapMeta=nothing, fig=Figure(), ax, kwargs...)
+        VisualizeSolsMakie(Planes::AbstractVector{<:Plane}, sols::AbstractVector{<:AbstractODESolution}; color_palette=:default, kwargs...)
+        VisualizeSolsMakie(DM::AbstractDataModel, args...; MLE=MLE(DM), kwargs...)
+    Makie version of `VisualizeSols`. The two or three components in `idxs` are plotted against each other, where index `0` refers to time.
+    To draw on top of an existing plot, pass its axis via the kwarg `ax`.
+    """
+    function InformationGeometry.VisualizeSolsMakie(sols::AbstractVector{<:AbstractODESolution}; idxs::Tuple=Tuple(1:min(3, length(sols[1].u[1]))), N::Int=500, leg::Bool=false,
+                                ModelMapMeta::Union{ModelMap,Nothing}=nothing, fig=Figure(), ax=(length(idxs) == 3 ? Axis3 : Axis)(fig[1, 1]), kwargs...)
+        names = isnothing(ModelMapMeta) ? CreateSymbolNames(length(sols[1].u[1])) : pnames(ModelMapMeta)
+        labels = [latexstringFromSymbol(i == 0 ? "t" : names[i]) for i in idxs]
+        ax.xlabel = labels[1];    ax.ylabel = labels[2]
+        length(idxs) == 3 && (ax.zlabel = labels[3])
+        for sol in sols
+            ts = range(sol.t[1], sol.t[end]; length=N);    U = map(sol, ts)
+            lines!(ax, (i == 0 ? ts : getindex.(U, i) for i in idxs)...; kwargs...)
+        end
+        leg && axislegend(ax)
+        fig
+    end
+    InformationGeometry.VisualizeSolsMakie(sol::AbstractODESolution; kwargs...) = InformationGeometry.VisualizeSolsMakie([sol]; kwargs...)
+
+    # Planar solutions are embedded into the ambient space first
+    InformationGeometry.VisualizeSolsMakie(PL::Plane, sol::AbstractODESolution; kwargs...) = InformationGeometry.VisualizeSolsMakie(PL, [sol]; kwargs...)
+    InformationGeometry.VisualizeSolsMakie(PL::Plane, sols::AbstractVector{<:AbstractODESolution}; kwargs...) = InformationGeometry.VisualizeSolsMakie([EmbeddedODESolution(sol, PL) for sol in sols]; kwargs...)
+    function InformationGeometry.VisualizeSolsMakie(PLs::AbstractVector{<:Plane}, sols::AbstractVector{<:AbstractODESolution}; color_palette=:default, color=PlotUtils.palette(color_palette)[3], kwargs...)
+        length(PLs) != length(sols) && throw("VisualizeSols: Must receive same number of Planes and Solutions.")
+        InformationGeometry.VisualizeSolsMakie(EmbeddedODESolution(sols, PLs); color, kwargs...)
+    end
+    InformationGeometry.VisualizeSolsMakie(X::Tuple, args...; kwargs...) = InformationGeometry.VisualizeSolsMakie(X..., args...; kwargs...)
+
+    function InformationGeometry.VisualizeSolsMakie(DM::AbstractDataModel, args...; MLE::AbstractVector{<:Number}=InformationGeometry.MLE(DM), idxs::Tuple=Tuple(1:min(3, length(MLE))),
+                                ModelMapMeta=(!(DM isa InformationGeometry.AbstractConditionGrid) && Predictor(DM) isa ModelMap) ? Predictor(DM) : nothing,
+                                fig=Figure(), ax=(length(idxs) == 3 ? Axis3 : Axis)(fig[1, 1]), kwargs...)
+        scatter!(ax, ([MLE[i]] for i in idxs)...; label="MLE")
+        InformationGeometry.VisualizeSolsMakie(args...; idxs, ModelMapMeta, fig, ax, kwargs...)
+    end
+
+    # Geodesics: only plot positions, not velocities
+    InformationGeometry.VisualizeGeosMakie(sol::AbstractODESolution; kwargs...) = InformationGeometry.VisualizeGeosMakie([sol]; kwargs...)
+    InformationGeometry.VisualizeGeosMakie(sols::AbstractVector{<:AbstractODESolution}; kwargs...) = InformationGeometry.VisualizeSolsMakie(sols; idxs=Tuple(1:length(sols[1].u[1])÷2), kwargs...)
+
+
+    function Makie.plot(esol::EmbeddedODESolution; idxs::Tuple=(length(esol.u[1]) == 3 ? (1,2,3) : (1,2)), N::Int=300, fig=Figure(), ax=(length(idxs) == 3 ? Axis3 : Axis)(fig[1, 1]),
+                                xlabel=nothing, ylabel=nothing, zlabel=nothing, kwargs...)
+        @assert 2 ≤ length(idxs) ≤ 3 && allunique(idxs) && all(≥(0), idxs)
+        ts = range(esol.t[1], esol.t[end]; length=N);    U = map(esol, ts)
+        GetInd(ind::Int) = ind == 0 ? ts : getindex.(U, ind)
+        GetIndName(ind::Int) = ind == 0 ? "t" : "u[$ind]"
+
+        # When plotting a single component over time, its name goes into the legend instead of the y-axis.
+        OverTime = length(idxs) == 2 && idxs[1] == 0
+        ax.xlabel = latexstringFromSymbol(something(xlabel, GetIndName(idxs[1])))
+        ax.ylabel = latexstringFromSymbol(something(ylabel, OverTime ? "" : GetIndName(idxs[2])))
+        length(idxs) == 3 && (ax.zlabel = latexstringFromSymbol(something(zlabel, GetIndName(idxs[3]))))
+        lines!(ax, GetInd.(idxs)...; label=(OverTime ? GetIndName(idxs[2]) : ""), kwargs...)
+        fig
+    end
+
+
+    function Makie.plot!(ax::Axis, CI::ConfidenceIntervals; ObsInd::Int=1, palette_colors=Makie.wong_colors(), color=palette_colors[mod1(ObsInd, length(palette_colors))], linestyle=:dash,
+                                label="$(round(CI.Confnum; sigdigits=3))σ $(CI.Meta === :PredictionProfiles ? "Prediction" : "Validation") CIs with dof=$(DOF(CI))", kwargs...)
+        Ts = GetProfileTimes(CI);    C = HyperCube(CI)
+        lines!(ax, Ts, C.L; color, linestyle, label, kwargs...)
+        lines!(ax, Ts, C.U; color, linestyle, label=nothing, kwargs...)
+        ax
+    end
+    function Makie.plot!(ax::Axis, CIs::AbstractArray{<:ConfidenceIntervals}; kwargs...)
+        for (i, CI) in enumerate(CIs)
+            Makie.plot!(ax, CI; ObsInd=i, kwargs...)
+        end
+        ax
+    end
+    function Makie.plot(CI::Union{ConfidenceIntervals, AbstractArray{<:ConfidenceIntervals}}; fig=Figure(), ax=Axis(fig[1, 1]), kwargs...)
+        Makie.plot!(ax, CI; kwargs...)
+        fig
+    end
+    # One panel per condition
+    function Makie.plot(ConditionCIs::AbstractArray{<:AbstractArray{<:ConfidenceIntervals}}; fig=Figure(size=PlotSizer(length(ConditionCIs))), kwargs...)
+        ncols = min(length(ConditionCIs), 3)
+        for (j, CIs) in enumerate(ConditionCIs)
+            Makie.plot!(Axis(fig[cld(j, ncols), mod1(j, ncols)]), CIs; kwargs...)
+        end
+        fig
+    end
+
+
+    function Makie.plot(C::HyperCube; fig=Figure(), ax=Axis(fig[1, 1]), kwargs...)
+        length(C) != 2 && throw("Cube not Planar, cannot Plot Box.")
+        (x1, x2), (y1, y2) = C[1], C[2]
+        lines!(ax, [x1, x2, x2, x1, x1], [y1, y1, y2, y2, y1]; kwargs...)
+        fig
+    end
+
+    # Point clouds in up to three dimensions
+    function Makie.plot(X::AbstractVector{<:AbstractVector{<:Number}}; fig=Figure(), ax=(length(X[1]) == 3 ? Axis3 : Axis)(fig[1, 1]), markersize=2, kwargs...)
+        length(X[1]) ≤ 3 || throw(ArgumentError("Can only plot points with up to three coordinates, got $(length(X[1]))."))
+        scatter!(ax, eachcol(Unpack(X))...; markersize, kwargs...)
+        fig
+    end
+
+    # One panel per interpolation
+    function Makie.plot(X::AbstractVector{<:DataInterpolations.AbstractInterpolation}; plotdensity::Int=10_000, denseplot::Bool=true, color=Makie.wong_colors()[1], linewidth::Real=1.5, markersize::Real=1.5, kwargs...)
+        fig = Figure(size=PlotSizer(length(X)));    ncols = min(length(X), 3)
+        for (i, A) in enumerate(X)
+            ax = Axis(fig[cld(i, ncols), mod1(i, ncols)])
+            ts = denseplot ? range(A.t[1], A.t[end]; length=plotdensity) : A.t
+            lines!(ax, ts, A.(ts); color, linewidth, label=string(nameof(typeof(A))), kwargs...)
+            scatter!(ax, A.t, A.u; color, markersize, strokewidth=0, label="Data points")
+        end
+        fig
+    end
+
+    # One panel per parameter
+    function InformationGeometry.TracePlotMakie(Pars::AbstractVector{<:AbstractVector{<:Number}}; pnames::AbstractVector=CreateSymbolNames(length(Pars[1])), linewidth::Real=1.5, kwargs...)
+        length(pnames) == length(Pars[1]) || throw(DimensionMismatch("Got $(length(pnames)) names for $(length(Pars[1])) parameters."))
+        fig = Figure(size=PlotSizer(length(pnames)));    ncols = min(length(pnames), 3)
+        for (i, pname) in enumerate(pnames)
+            ax = Axis(fig[cld(i, ncols), mod1(i, ncols)]; xlabel="Iteration", ylabel="Parameter Value")
+            lines!(ax, eachindex(Pars), getindex.(Pars, i); linewidth, label=latexstringFromSymbol(pname), kwargs...)
+        end
+        fig
+    end
+
 end # module

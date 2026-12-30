@@ -373,6 +373,10 @@ function GetObservableParamInds end
 ## MakieExt
 function adapted_aog_theme end
 function Plot2DVFMakie end
+function VisualizeSolsMakie end
+function VisualizeGeosMakie end
+function TracePlotMakie end
+export VisualizeSolsMakie, VisualizeGeosMakie, TracePlotMakie
 
 ## LuxExt
 function NeuralNet end
