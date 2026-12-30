@@ -295,7 +295,7 @@ RecipesBase.@recipe function f(CG::AbstractConditionGrid, mle::AbstractVector{<:
             subplot := i
             dof --> DOF(CG)
             Confnum --> Confnum
-            ind = findfirst(isequal(Name),ConditionNames)
+            ind = findfirst(isequal(Name), InformationGeometry.ConditionNames(CG))
             if !isnothing(Fisher)
                 Fisher --> if Trafos(CG)[ind] == identity
                     Fisher
@@ -326,7 +326,7 @@ function RecipesBase.plot(CG::AbstractConditionGrid, mle::AbstractVector{<:Numbe
     end
     Plts = []
     for Name in ConditionNames
-        ind = findfirst(isequal(Name),ConditionNames)
+        ind = findfirst(isequal(Name), InformationGeometry.ConditionNames(CG))
         FisherSub = if !isnothing(Fisher)
             if Trafos(CG)[ind] == identity
                 Fisher

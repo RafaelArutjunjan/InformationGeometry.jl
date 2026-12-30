@@ -146,7 +146,7 @@ DMUm2 = DataModel(DSUm2, CopiedModel)
 @test abs(tr(inv(FisherMetric(DMUm2, MLE(DMU))) * AutoMetric(DMUm2, MLE(DMU))) - pdim(DMU)) < 1e-9
 
 @test loglikelihood(DMU2, MLE(DMU)) ≈ loglikelihood(DMUm2, MLE(DMU))
-@test sum(abs,Score(DMU2, MLE(DMU)) ≈ Score(DMUm2, MLE(DMU))) < 1e-9
+@test sum(abs,Score(DMU2, MLE(DMU)) - Score(DMUm2, MLE(DMU))) < 1e-9
 @test FisherMetric(DMU2, MLE(DMU)) ≈ FisherMetric(DMUm2, MLE(DMU))
 @test AutoMetric(DMU2, MLE(DMU)) ≈ AutoMetric(DMUm2, MLE(DMU))
 
