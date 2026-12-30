@@ -586,16 +586,13 @@ function SubDataSet(DS::AbstractDataSet, range::Union{AbstractVector{<:Int},Bool
     @assert DS isa DataSet || xdist(DS) isa InformationGeometry.Dirac
     Npoints(DS) < length(range) && throw("Length of given range unsuitable for DataSet.")
     verbose && !allunique(range) && @warn "Not all given indices unique!"
-    X = WoundX(DS)[range] |> Unwind
-    Y = Windup(ydata(DS),ydim(DS))[range] |> Unwind
+    points = range isa Int ? [range] : range
+    X = WoundX(DS)[points] |> Unwind
+    # Indices of all y-components belonging to the selected points
+    yinds = [(i-1)*ydim(DS) + j for i in (1:Npoints(DS))[points] for j in 1:ydim(DS)]
+    Y = ydata(DS)[yinds]
     Σ = ysigma(DS)
-    if Σ isa AbstractVector
-        Σ = Windup(Σ,ydim(DS))[range] |> Unwind
-    elseif ydim(DS) == 1
-        Σ = Σ[range,range]
-    else
-        Σ = _WoundMatrix(Σ, ydim(DS))[range, range] |> BlockMatrix
-    end
+    Σ = Σ isa AbstractVector ? Σ[yinds] : Σ[yinds,yinds]
     DataSet(X,Y,Σ, (Int(length(X)/xdim(DS)),xdim(DS),ydim(DS)); xnames=Xnames(DS), ynames=Ynames(DS), name=name(DS), kwargs...)
 end
 function SubDataModel(DM::AbstractDataModel, range::Union{AbstractVector{<:Int},BoolVector}; SkipOptim::Bool=false, SkipTests=false, verbose::Bool=true, kwargs...)

@@ -234,11 +234,16 @@ function Base.vcat(R1::MultistartResults, R2::MultistartResults)
         vcat(R1.OptimMeth, R2.OptimMeth)
     else R1.OptimMeth end
     R1.MultistartDomain != R2.MultistartDomain && @warn "Using MultistartDomain from first MultistartResults object."
-    # Adopt larger seed for continuation
-    NewSeed = if !isnothing(R1.seed) && !isnothing(R2.seed)
+    # Seeds are starting positions in the Sobol sequence and ContinuationSeed adds the total number of points to them.
+    # Starting from the larger seed, this always lies beyond all points used so far, i.e. added samples are never duplicates.
+    NewSeed = if isnothing(R1.seed)
+        R2.seed
+    elseif isnothing(R2.seed)
+        R1.seed
+    else
         @info "Using bigger of two seeds in vcat of MultistartResults."
         max(R1.seed, R2.seed)
-    else nothing end
+    end
 
     MultistartResults(vcat(R1.FinalPoints, R2.FinalPoints), vcat(R1.InitialPoints, R2.InitialPoints),
         vcat(R1.FinalObjectives, R2.FinalObjectives), vcat(R1.InitialObjectives, R2.InitialObjectives), vcat(R1.Iterations, R2.Iterations), vcat(R1.Converged, R2.Converged),
@@ -273,7 +278,6 @@ function SubsetMultistartResults(R::MultistartResults, idxs::AbstractVector{<:In
         FinalObjectives=(@view R.FinalObjectives[idxs]), 
         InitialObjectives=(@view R.InitialObjectives[idxs]), 
         Iterations=(@view R.Iterations[idxs]), Converged=(@view R.Converged[idxs]), 
-        (R.OptimMeth isa AbstractVector ? (;meth=(@view R.OptimMeth[idxs])) : (;))..., 
         (R.FullOptimResults isa AbstractVector ? (; FullOptimResults=(@view R.FullOptimResults[idxs])) : (;))..., 
         verbose=false, kwargs...)
 end
@@ -579,7 +583,7 @@ function _GetStochastic2DProfile(Points::AbstractVector{<:AbstractVector}, Likel
         for i in axes(keep,2), j in axes(keep,3)
             keep[:, i, j] .= pxBins[i] .≤ pxval .< pxBins[i+1] .&& pyBins[j] .≤ pyval .< pyBins[j+1]
         end
-        [(X=(@view keep[:,i,j]);   any(X) ? ((1:size(keep,1))[X])[(Extremizer(@view Likelihoods[X]))[2]] : 0) for j in axes(keep,3), i in axes(keep,2)]
+        [(X=(@view keep[:,i,j]);   any(X) ? ((1:size(keep,1))[X])[(Extremizer(@view Likelihoods[X]))[2]] : 0) for i in axes(keep,2), j in axes(keep,3)]
     end
     Res = [i == 0 ? -Inf : Likelihoods[i] for i in ResInds]
     OffsetResults && (isnothing(OffsetResultsBy) ? (Res .-= Extremizer(Res)[1]) : (Res .-= OffsetResultsBy))

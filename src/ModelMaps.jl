@@ -306,12 +306,12 @@ Only works for `DataSet` and `DataSetExact` but will output wrong order of compo
 # ConcatenateModels(Mods::Vararg{ModelMap}) = ConcatenateModels([X for X in Mods])
 function ConcatenateModels(Mods::AbstractVector{<:ModelMap})
     @assert ConsistentElDims((x->x.xyp[1]).(Mods)) > 0 && ConsistentElDims((x->x.xyp[3]).(Mods)) > 0
+    EbdMap(model::Function, θ::AbstractVector, woundX::AbstractVector,custom::Val{false}; kwargs...) = Reduction(map(x->model(x,θ; kwargs...), woundX))
+    EbdMap(model::Function, θ::AbstractVector, woundX::AbstractVector,custom::Val{true}; kwargs...) = model(woundX, θ; kwargs...)
     if Mods[1].xyp[1] == 1
         function ConcatenatedModel(x::Number, θ::AbstractVector{<:Number}; kwargs...)
             map(model->model(x, θ; kwargs...), Mods) |> Reduction
         end
-        EbdMap(model::Function, θ::AbstractVector, woundX::AbstractVector,custom::Val{false}; kwargs...) = Reduction(map(x->model(x,θ; kwargs...), woundX))
-        EbdMap(model::Function, θ::AbstractVector, woundX::AbstractVector,custom::Val{true}; kwargs...) = model(woundX, θ; kwargs...)
         function ConcatenatedModel(X::AbstractVector{<:Number}, θ::AbstractVector{<:Number}; kwargs...)
             if any(iscustommodel, Mods)
                 Res = if any(m->m.xyp[2]>1, Mods)
@@ -334,9 +334,9 @@ function ConcatenateModels(Mods::AbstractVector{<:ModelMap})
         function NConcatenatedModel(X::AbstractVector{<:AbstractVector{<:Number}}, θ::AbstractVector{<:Number}; kwargs...)
             if any(iscustommodel, Mods)
                 Res = if any(m->m.xyp[2]>1, Mods)
-                    map(m->Windup(EmbeddingMap(DS, m, θ, X), m.xyp[2]), Mods)
+                    map(m->Windup(EbdMap(m.Map, θ, X, m.CustomEmbedding; kwargs...), m.xyp[2]), Mods)
                 else
-                    map(m->EmbeddingMap(DS, m, θ, X), Mods)
+                    map(m->EbdMap(m.Map, θ, X, m.CustomEmbedding; kwargs...), Mods)
                 end
                 return zip(Res...) |> Iterators.flatten |> collect |> Reduction
             else
