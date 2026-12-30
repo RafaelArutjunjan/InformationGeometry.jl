@@ -52,7 +52,7 @@ function InformationGeometry._GetModelFast(func::SciMLBase.AbstractSDEFunction{T
             if all(keep)
                 (mean ? SciMLBase.EnsembleAnalysis.timeseries_point_mean : SciMLBase.EnsembleAnalysis.timeseries_point_median)(sol, ts)
             elseif any(keep)
-                (mean ? SciMLBase.EnsembleAnalysis.timeseries_point_mean : SciMLBase.EnsembleAnalysis.timeseries_point_median)((@view sol.u[(1:trajectories)[keep]]), ts)
+                (mean ? SciMLBase.EnsembleAnalysis.timeseries_point_mean : SciMLBase.EnsembleAnalysis.timeseries_point_median)(Base.filter(filter, sol), ts)
             else
                 @warn "All solutions in SDEModel filtered out. Aborting filtering process and return all solutions instead."
                 (mean ? SciMLBase.EnsembleAnalysis.timeseries_point_mean : SciMLBase.EnsembleAnalysis.timeseries_point_median)(sol, ts)

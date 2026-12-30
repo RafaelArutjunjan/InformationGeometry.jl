@@ -131,7 +131,7 @@ end
 
 
 Base.getindex(CG::ConditionGrid, i) = getindex(Conditions(CG), i)
-Base.getindex(CG::ConditionGrid, S::Symbol) = getindex(Conditions(CG), findfirst(x-> x === S, ConditionNames(CG)))
+Base.getindex(CG::ConditionGrid, S::StringOrSymb) = getindex(Conditions(CG), ConditionIndex(CG, S))
 
 # Forwarding:
 for F in [:length, :size, :firstindex, :lastindex, :keys, :values, :getindex]
@@ -204,30 +204,40 @@ function MultistartFit(CG::AbstractConditionGrid; maxval::Real=1e2, Domain::Unio
 end
 
 
-## Prediction Functions
-function EmbeddingMap(CG::AbstractConditionGrid, θ::AbstractVector{<:Number}, S::Symbol; kwargs...)
-    i = findfirst(x-> x === S, ConditionNames(CG));    EmbeddingMap(CG, θ, WoundX(Conditions(CG)[i]), S, i; kwargs...)
-end
-function EmbeddingMatrix(CG::AbstractConditionGrid, θ::AbstractVector{<:Number}, S::Symbol; kwargs...)
-    i = findfirst(x-> x === S, ConditionNames(CG));    EmbeddingMatrix(CG, θ, WoundX(Conditions(CG)[i]), S, i; kwargs...)
-end
-function EmbeddingMap!(Y::AbstractVector{<:Number}, CG::AbstractConditionGrid, θ::AbstractVector{<:Number}, S::Symbol; kwargs...)
-    i = findfirst(x-> x === S, ConditionNames(CG));    EmbeddingMap!(Y, CG, θ, WoundX(Conditions(CG)[i]), S, i; kwargs...)
-end
-function EmbeddingMatrix!(J::AbstractMatrix{<:Number}, CG::AbstractConditionGrid, θ::AbstractVector{<:Number}, S::Symbol; kwargs...)
-    i = findfirst(x-> x === S, ConditionNames(CG));    EmbeddingMatrix!(J, CG, θ, WoundX(Conditions(CG)[i]), S, i; kwargs...)
+"""
+    ConditionIndex(CG::AbstractConditionGrid, S::Union{Symbol,AbstractString}) -> Int
+Position of the condition with name `S` in `Conditions(CG)`.
+"""
+function ConditionIndex(CG::AbstractConditionGrid, S::StringOrSymb)
+    i = findfirst(isequal(Symbol(S)), ConditionNames(CG))
+    isnothing(i) && throw(ArgumentError("Condition $S not found. Available conditions: $(ConditionNames(CG))"))
+    i
 end
 
-function EmbeddingMap(CG::AbstractConditionGrid, θ::AbstractVector{<:Number}, woundX::AbstractVector, S::Symbol, i::Int=findfirst(x-> x===S, ConditionNames(CG)); kwargs...)
+## Prediction Functions
+function EmbeddingMap(CG::AbstractConditionGrid, θ::AbstractVector{<:Number}, S::StringOrSymb; kwargs...)
+    i = ConditionIndex(CG, S);    EmbeddingMap(CG, θ, WoundX(Conditions(CG)[i]), S, i; kwargs...)
+end
+function EmbeddingMatrix(CG::AbstractConditionGrid, θ::AbstractVector{<:Number}, S::StringOrSymb; kwargs...)
+    i = ConditionIndex(CG, S);    EmbeddingMatrix(CG, θ, WoundX(Conditions(CG)[i]), S, i; kwargs...)
+end
+function EmbeddingMap!(Y::AbstractVector{<:Number}, CG::AbstractConditionGrid, θ::AbstractVector{<:Number}, S::StringOrSymb; kwargs...)
+    i = ConditionIndex(CG, S);    EmbeddingMap!(Y, CG, θ, WoundX(Conditions(CG)[i]), S, i; kwargs...)
+end
+function EmbeddingMatrix!(J::AbstractMatrix{<:Number}, CG::AbstractConditionGrid, θ::AbstractVector{<:Number}, S::StringOrSymb; kwargs...)
+    i = ConditionIndex(CG, S);    EmbeddingMatrix!(J, CG, θ, WoundX(Conditions(CG)[i]), S, i; kwargs...)
+end
+
+function EmbeddingMap(CG::AbstractConditionGrid, θ::AbstractVector{<:Number}, woundX::AbstractVector, S::StringOrSymb, i::Int=ConditionIndex(CG, S); kwargs...)
     EmbeddingMap(Conditions(CG)[i], Trafos(CG)[i](θ), woundX; kwargs...)
 end
-function EmbeddingMatrix(CG::AbstractConditionGrid, θ::AbstractVector{<:Number}, woundX::AbstractVector, S::Symbol, i::Int=findfirst(x-> x===S, ConditionNames(CG)); kwargs...)
+function EmbeddingMatrix(CG::AbstractConditionGrid, θ::AbstractVector{<:Number}, woundX::AbstractVector, S::StringOrSymb, i::Int=ConditionIndex(CG, S); kwargs...)
     EmbeddingMatrix(Conditions(CG)[i], Trafos(CG)[i](θ), woundX; kwargs...)
 end
-function EmbeddingMap!(Y::AbstractVector{<:Number}, CG::AbstractConditionGrid, θ::AbstractVector{<:Number}, woundX::AbstractVector, S::Symbol, i::Int=findfirst(x-> x===S, ConditionNames(CG)); kwargs...)
+function EmbeddingMap!(Y::AbstractVector{<:Number}, CG::AbstractConditionGrid, θ::AbstractVector{<:Number}, woundX::AbstractVector, S::StringOrSymb, i::Int=ConditionIndex(CG, S); kwargs...)
     EmbeddingMap!(Y, Conditions(CG)[i], Trafos(CG)[i](θ), woundX; kwargs...)
 end
-function EmbeddingMatrix!(J::AbstractMatrix{<:Number}, CG::AbstractConditionGrid, θ::AbstractVector{<:Number}, woundX::AbstractVector, S::Symbol, i::Int=findfirst(x-> x===S, ConditionNames(CG)); kwargs...)
+function EmbeddingMatrix!(J::AbstractMatrix{<:Number}, CG::AbstractConditionGrid, θ::AbstractVector{<:Number}, woundX::AbstractVector, S::StringOrSymb, i::Int=ConditionIndex(CG, S); kwargs...)
     EmbeddingMatrix!(J, Conditions(CG)[i], Trafos(CG)[i](θ), woundX; kwargs...)
 end
 
