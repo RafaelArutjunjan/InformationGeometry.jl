@@ -412,7 +412,7 @@ function ComponentwiseModelTransform(M::ModelMap, idxs::BoolVector, Transform::F
         FullDomain(length(idxs), Inf)
     end
     ModelMap(_Transform(M.Map, idxs, Transform, InverseTransform), TransformedDomain, NewCube,
-                        M.xyp, pnames, M.inplace, M.CustomEmbedding, name(M), M.Meta; kwargs...)
+                        M.xyp, pnames, M.inplace, M.CustomEmbedding, name(M), _EmbedMeta(M.Meta, θ->_Apply(θ, Transform, idxs)); kwargs...)
 end
 # function ComponentwiseModelTransform(M::ModelMap, Transform::Function, InverseTransform::Function=x->invert(Transform,x))
 #     ComponentwiseModelTransform(M, trues(M.xyp[3]), Transform, InverseTransform)
@@ -484,7 +484,7 @@ function AffineTransform(M::ModelMap, A::AbstractMatrix{<:Number}, v::AbstractVe
     Ainv = Inverter(A);     Emb(θ) = muladd(A,θ,v);     invEmb(θ) = Ainv*(θ-v)
     NewDomain = isnothing(Domain) ? (try HyperCube(invEmb(OldDomain.L), invEmb(OldDomain.U)) catch; FullDomain(length(v),Inf) end) : Domain
     ModelMap(AffineTransform(M.Map, A, v), (!isnothing(InDomain(M)) ? (InDomain(M)∘Emb) : nothing), NewDomain,
-                    M.xyp, M.pnames, M.inplace, M.CustomEmbedding, name(M), M.Meta; kwargs...)
+                    M.xyp, M.pnames, M.inplace, M.CustomEmbedding, name(M), _EmbedMeta(M.Meta, Emb); kwargs...)
 end
 function AffineTransform(DM::AbstractDataModel, A::AbstractMatrix{<:Number}, v::AbstractVector{<:Number}; OldDomain::Union{HyperCube,Nothing}=GetDomain(DM), Domain::Union{HyperCube,Nothing}=nothing, Inverter::Function=pinv, kwargs...)
     @assert pdim(DM) == size(A,1) == size(A,2) == length(v)
@@ -520,6 +520,36 @@ end
 # FullLinearDecorrelation(DM::AbstractDataModel, XP::AbstractVector=TotalLeastSquaresV(DM), F::AbstractMatrix=FullFisherMetric(DM, XP); kwargs...) = (M =_GetDecorrelationTransform(F); AffineTransform(DM, M, XP; kwargs...))
 
 
+# `Meta` of models based on differential equations is given by (func, SplitterFunction, ObservationFunction, callback, ...).
+# Both the splitter and the observation function read the full parameter vector of the ModelMap, i.e. the embedding must also be applied to them.
+_EmbedMeta(Meta, F::Function) = Meta
+_EmbedMeta(Meta::Tuple{Any,Any,Any,Any,Vararg}, F::Function) = (Meta[1], _EmbedSplitter(Meta[2], F), _EmbedObservation(Meta[3], F), Meta[4:end]...)
+
+_EmbedSplitter(Splitter::Function, F::Function) = EmbeddedSplitter(θ::AbstractVector{<:Number}) = Splitter(F(θ))
+_EmbedSplitter(u0::Union{Number,AbstractArray{<:Number}}, F::Function) = EmbeddedSplitter(θ::AbstractVector{<:Number}) = (u0, F(θ))
+
+_EmbedObservation(observables, F::Function) = observables # Indices of observed components
+function _EmbedObservation(ObservationFunction::Function, F::Function)
+    EmbeddedObservation(u::Union{Number,AbstractArray{<:Number}}, t::Real=0.) = ObservationFunction(u, t)
+    EmbeddedObservation(u::Union{Number,AbstractArray{<:Number}}, t::Real, θ::AbstractVector{<:Number}) = ObservationFunction(u, t, F(θ))
+end
+
+# Transformation of the predictions only affects the observation function
+_EmbedMetaY(Meta, Emb::Function) = Meta
+_EmbedMetaY(Meta::Tuple{Any,Any,Any,Any,Vararg}, Emb::Function) = (Meta[1], Meta[2], _EmbedObservationY(Meta[3], Emb), Meta[4:end]...)
+
+_EmbedObservationY(observables, Emb::Function) = _EmbedObservationY((u, t=0., θ=Float64[])->u[observables], Emb)
+function _EmbedObservationY(ObservationFunction::Function, Emb::Function)
+    YEmbeddedObservation(u::Union{Number,AbstractArray{<:Number}}, t::Real=0.) = Emb(ObservationFunction(u, t))
+    YEmbeddedObservation(u::Union{Number,AbstractArray{<:Number}}, t::Real, θ::AbstractVector{<:Number}) = Emb(ObservationFunction(u, t, θ))
+end
+
+# By convention, `Meta` describes an integration which starts from the initial values at t=0. This is no longer possible after transforming the independent variable
+# since t=0 generally corresponds to a different (possibly infinite or parameter-dependent) value of x. Therefore, `Meta` is dropped instead of keeping incorrect information.
+_DropMetaDE(Meta) = Meta
+_DropMetaDE(Meta::Tuple{Any,Any,Any,Any,Vararg}) = nothing
+
+
 # Unlike "ComponentwiseModelTransform" EmbedModelVia should be mainly performant for use e.g. in ProfileLikelihood
 # Also only vector-valued transformations
 """
@@ -531,7 +561,7 @@ EmbedModelVia(model::Function, F::Function; Kwargs...) = EmbeddedModel(x, θ; kw
 EmbedModelVia_inplace(model!::Function, F::Function; Kwargs...) = EmbeddedModel!(y, x, θ; kwargs...) = model!(y, x, F(θ); kwargs...)
 
 function EmbedModelVia(M::ModelMap, F::Function; Domain::Union{Nothing,HyperCube}=nothing, pnames::Union{Nothing,AbstractVector{<:StringOrSymb}}=nothing,
-                name::StringOrSymb=name(M), Meta=M.Meta, inplace::Bool=ValToBool(M.inplace), IsCustom::Bool=ValToBool(M.CustomEmbedding), TrySymbolic::Bool=false, kwargs...)
+                name::StringOrSymb=name(M), Meta=_EmbedMeta(M.Meta, F), inplace::Bool=ValToBool(M.inplace), IsCustom::Bool=ValToBool(M.CustomEmbedding), TrySymbolic::Bool=false, kwargs...)
     if isnothing(Domain)
         Domain = FullDomain(GetArgLength(F), Inf)
         @warn "Cannot infer new Domain HyperCube for general embeddings, using $Domain."
@@ -558,7 +588,7 @@ function EmbedDModelVia_inplace(dmodel!::Function, F::Function, Size::Tuple{Int,
 end
 
 function EmbedDModelVia(dM::ModelMap, F::Function, Size::Tuple{Int,Int}=(ydim(dM), GetArgLength(F; max=MaxArgLen)), testp::AbstractVector{<:Number}=rand(Size[2]), testout::AbstractVector=F(testp); ADmode::Union{Symbol,Val}=Val(:ForwardDiff), Domain::HyperCube=FullDomain(Size[2],Inf), pnames::Union{Nothing,AbstractVector{<:StringOrSymb}}=nothing, 
-                name::StringOrSymb=name(dM), Meta=dM.Meta, inplace::Bool=ValToBool(dM.inplace), IsCustom::Bool=ValToBool(dM.CustomEmbedding), TrySymbolic::Bool=false, Jac!::Function=GetJac!(ADmode,F), levels::Int=2, kwargs...)
+                name::StringOrSymb=name(dM), Meta=_EmbedMeta(dM.Meta, F), inplace::Bool=ValToBool(dM.inplace), IsCustom::Bool=ValToBool(dM.CustomEmbedding), TrySymbolic::Bool=false, Jac!::Function=GetJac!(ADmode,F), levels::Int=2, kwargs...)
     # Pass the OLD pdim to EmbedDModelVia_inplace for cache
     PNames = isnothing(pnames) ? CreateSymbolNames(length(Domain), "θ") : pnames
     ModelMap((isinplacemodel(dM) ? EmbedDModelVia_inplace : EmbedDModelVia)(dM.Map, F, Size, testp, testout; ADmode, Jac!, levels), (!isnothing(InDomain(dM)) ? InDomain(dM)∘F : nothing),
@@ -654,7 +684,7 @@ EmbedModelXout(model::Function, Emb::Function) = XEmbeddedModel(x, θ::AbstractV
     EmbedModelX(model::Function, Emb::Function)
 Embeds the independent variables of a model function via `newmodel(x,θ) = oldmodel(Emb(x),θ)`.
 """
-EmbedModelX(M::ModelMap, Emb::Function, Inplace::Bool=isinplacemodel(M)) = ModelMap((Inplace ? EmbedModelXin : EmbedModelXout)(M.Map, Emb), M)
+EmbedModelX(M::ModelMap, Emb::Function, Inplace::Bool=isinplacemodel(M)) = ModelMap((Inplace ? EmbedModelXin : EmbedModelXout)(M.Map, Emb), M; Meta=_DropMetaDE(M.Meta))
 EmbedModelX(model::Function, Emb::Function, Inplace::Bool=isinplacemodel(model)) = (Inplace ? EmbedModelXin : EmbedModelXout)(model, Emb)
 
 """
@@ -728,13 +758,16 @@ end
 # in-place
 EmbedModelYin(model::Function, Emb::Function) = YEmbeddedModel(y, x, θ::AbstractVector; kwargs...) = (model(y, x, θ; kwargs...);   y .= Emb(y);   nothing)
 # out-of-place
-EmbedModelYout(model::Function, Emb::Function) = YEmbeddedModel(x, θ::AbstractVector; kwargs...) = Emb(model(x, θ; kwargs...))
+function EmbedModelYout(model::Function, Emb::Function)
+    # FullSol returns the states of a DE-based model, which are not affected by the transformation of the predictions
+    YEmbeddedModel(x, θ::AbstractVector; FullSol::Bool=false, kwargs...) = FullSol ? model(x, θ; FullSol, kwargs...) : Emb(model(x, θ; kwargs...))
+end
 
 """
     EmbedModelY(model::Function, Emb::Function)
 Embeds the independent variables of a model function via `newmodel(x,θ) = Emb(oldmodel(x,θ))`.
 """
-EmbedModelY(M::ModelMap, Emb::Function, Inplace::Bool=isinplacemodel(M)) = ModelMap((Inplace ? EmbedModelYin : EmbedModelYout)(M.Map, Emb), M)
+EmbedModelY(M::ModelMap, Emb::Function, Inplace::Bool=isinplacemodel(M)) = ModelMap((Inplace ? EmbedModelYin : EmbedModelYout)(M.Map, Emb), M; Meta=_EmbedMetaY(M.Meta, Emb))
 EmbedModelY(model::Function, Emb::Function, Inplace::Bool=isinplacemodel(model)) = (Inplace ? EmbedModelYin : EmbedModelYout)(model, Emb)
 
 
@@ -800,7 +833,7 @@ EmbedModelXPout(model::Function, Emb::Function) = XPEmbeddedModel(x, θ::Abstrac
     EmbedModelXP(model::Function, Emb::Function)
 Embeds the independent variables of a model function via `newmodel(x,θ) = oldmodel(Emb(x,θ)...)`.
 """
-EmbedModelXP(M::ModelMap, Emb::Function, Inplace::Bool=isinplacemodel(M)) = ModelMap((Inplace ? EmbedModelXPin : EmbedModelXPout)(M.Map, Emb), M)
+EmbedModelXP(M::ModelMap, Emb::Function, Inplace::Bool=isinplacemodel(M)) = ModelMap((Inplace ? EmbedModelXPin : EmbedModelXPout)(M.Map, Emb), M; Meta=_DropMetaDE(M.Meta))
 EmbedModelXP(model::Function, Emb::Function, Inplace::Bool=isinplacemodel(model)) = (Inplace ? EmbedModelXPin : EmbedModelXPout)(model, Emb)
 
 

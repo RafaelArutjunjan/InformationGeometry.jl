@@ -97,7 +97,7 @@ function TimeShiftTransform(M::ModelMap, xyp::Tuple{Int,Int,Int}=Getxyp(M), IsCu
         Val(isinplacemodel(M)),
         Val(IsCustom),
         name(M) === Symbol() ? name(M) : Symbol("Time-shifted " *string(name(M))),
-        M.Meta
+        _DropMetaDE(M.Meta)
     )
 end
 
