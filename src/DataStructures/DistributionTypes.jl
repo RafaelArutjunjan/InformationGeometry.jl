@@ -28,17 +28,18 @@ Distributions.cov(P::InformationGeometry.GeneralProduct) = reduce(BlockMatrix, m
 
 # For MetaProgramming using the module prefix "Distributions." doesn't appear to work and functions must be imported explicitly
 import Distributions: logpdf, gradlogpdf
-for F = (Symbol("logpdf"), Symbol("gradlogpdf"))
+# Log densities add; score vectors concatenate because factors occupy disjoint coordinates.
+for (F, Combine) = ((:logpdf, :+), (:gradlogpdf, :vcat))
     eval(quote
         # Base.$F(a::MyNumber) = MyNumber($F(a.x))
-        $F(P::InformationGeometry.GeneralProduct, X::AbstractVector) = sum($F(P.v[i], X[i]) for i in eachindex(P.v))
+        $F(P::InformationGeometry.GeneralProduct, X::AbstractVector) = reduce($Combine, ($F(P.v[i], X[i]) for i in eachindex(P.v)))
         $F(P::InformationGeometry.GeneralProduct, X::AbstractVector{<:Real}) = $F(P, X, Val(length(P.v)))
         $F(P::InformationGeometry.GeneralProduct, X::AbstractVector{<:Real}, ::Val{1}) = $F(P.v[1], X)
-        $F(P::InformationGeometry.GeneralProduct, X::AbstractVector{<:Real}, ::Val{2}) = $F(P.v[1], view(X,1:length(P.v[1]))) + $F(P.v[2], view(X,length(P.v[1])+1:lastindex(X)))
+        $F(P::InformationGeometry.GeneralProduct, X::AbstractVector{<:Real}, ::Val{2}) = $Combine($F(P.v[1], view(X,1:length(P.v[1]))), $F(P.v[2], view(X,length(P.v[1])+1:lastindex(X))))
         # There has to be a more performant way than this!
         function $F(P::InformationGeometry.GeneralProduct, X::AbstractVector{<:Real}, ::Val)
             C = vcat([0],cumsum(length.(P.v)))
-            sum($F(P.v[i], X[C[i]+1:C[i+1]]) for i in eachindex(P.v))
+            reduce($Combine, ($F(P.v[i], view(X,C[i]+1:C[i+1])) for i in eachindex(P.v)))
         end
     end)
 end
