@@ -360,13 +360,16 @@ function AutoDiffDmodelInplace(DS::AbstractDataSet, model::Function; custom::Boo
     end
     JacobianStep! = if ADmode isa Val{:ForwardDiff}
         # Keep Jacobian config to reduce allocations on new calls.
+        # Tag and buffers of config are specific to the types of the closure and θ, i.e. must be rebuilt when switching e.g. from Float64 to Dual.
         ForwardCfg = Ref{Any}(nothing)
+        CachedTypes = Ref{Any}(nothing)
         CachedLen = Ref(-1)
         function _ForwardDiffJacobianStep!(J::AbstractMatrix{<:Number}, x::X, θ::Θ; NeedLength::Int, kwargs...) where {X,Θ<:AbstractVector{<:Number}}
             F = p->_ModelOut(x, p; NeedLength, kwargs...)
-            if NeedLength != CachedLen[]
+            if CachedLen[] != length(θ) || CachedTypes[] !== Tuple{typeof(F),Θ}
                 ForwardCfg[] = ForwardDiff.JacobianConfig(F, θ)
-                CachedLen[] = NeedLength
+                CachedTypes[] = Tuple{typeof(F),Θ}
+                CachedLen[] = length(θ)
             end
             ForwardDiff.jacobian!(J, F, θ, ForwardCfg[])
         end
