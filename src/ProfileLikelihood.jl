@@ -1051,13 +1051,15 @@ PracticallyIdentifiable(PV::ParameterProfilesView) = PracticallyIdentifiable(vie
     FullParameterProfiles(DM::AbstractDataModel, Confnum::Real=2., Inds::AbstractVector{<:Int}=(1:pdim(DM)) .+ length(xdata(DM)); LogLikelihoodFn::Function=FullLiftedLogLikelihoodAfterEmbedding(DM), MLE::AbstractVector{<:Number}=TotalLeastSquaresV(DM), Fisher::AbstractMatrix=FullFisherMetric(DM, MLE), kwargs...)
 Compute parameter profiles while accounting for the uncertainties in the independent variables.
 """
-function FullParameterProfiles(DM::AbstractDataModel, Confnum::Real=2., Inds::AbstractVector{<:Int}=(1:pdim(DM)) .+ length(xdata(DM)); ADmode=Val(:ForwardDiff), pnames::AbstractVector{<:StringOrSymb}=_FullNames(DM), 
+FullParameterProfiles(DM::AbstractDataModel, Confnum::Real=2., Inds::Union{Nothing,AbstractVector{<:Int}}=nothing; kwargs...) = IsLifted(DM) ? _LiftedParameterProfiles(DM, Confnum, Inds; kwargs...) : _FullParameterProfiles(DM, Confnum, (isnothing(Inds) ? (1:pdim(DM)) .+ length(xdata(DM)) : Inds); kwargs...)
+
+function _FullParameterProfiles(DM::AbstractDataModel, Confnum::Real, Inds::AbstractVector{<:Int}; ADmode=Val(:ForwardDiff), LogPriorFn::Union{Nothing,Function}=EmbedLogPrior(DM, (pd=pdim(DM);  x->(@view x[end-pd+1:end]))), pnames::AbstractVector{<:StringOrSymb}=_FullNames(DM), 
                     LogLikelihoodFn::Function=FullLiftedLogLikelihoodAfterEmbedding(DM), CostFunction::Function=Negate(LogLikelihoodFn), CostGradient=GetGrad!(ADmode, CostFunction), GenerateNewDerivatives::Bool=true,
                     MLE::AbstractVector{<:Number}=TotalLeastSquaresV(DM), LogLikeMLE::Real=LogLikelihoodFn(MLE), Fisher::AbstractMatrix=FullFisherMetric(DM,MLE), pDomain::Union{Nothing,HyperCube}=GetDomain(DM), Meta=:FullParameterProfiles,
                     maxval::Real=1e3, xDomain::Union{Nothing,HyperCube}=(isnothing(pDomain) ? nothing : HyperCube(Fill(-maxval,length(xdata(DM))),Fill(maxval,length(xdata(DM))))), Domain::Union{Nothing,HyperCube}=(!isnothing(xDomain) && !isnothing(pDomain)) ? vcat(xDomain, pDomain) : FullDomain(xpdim(DM), maxval), 
                     ProfileDomain::Union{Nothing,HyperCube}=Domain, InDomain::Union{Nothing,Function}=isnothing(GetInDomain(DM)) ? nothing : GetInDomain(DM)∘(pd=pdim(DM);  x->(@view x[end-pd+1:end])), kwargs...)
     @assert HasXerror(DM)
-    ParameterProfiles(DM, Confnum, Inds; ADmode, pnames, LogLikelihoodFn, CostFunction, CostGradient, GenerateNewDerivatives, MLE, LogLikeMLE, Fisher, Domain, InDomain, ProfileDomain, Meta, kwargs...)
+    ParameterProfiles(DM, Confnum, Inds; ADmode, pnames, LogLikelihoodFn, CostFunction, CostGradient, GenerateNewDerivatives, MLE, LogLikeMLE, LogPriorFn, Fisher, Domain, InDomain, ProfileDomain, Meta, kwargs...)
 end
 
 
