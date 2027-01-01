@@ -154,7 +154,10 @@ end
 
 ShiftTo(PlaneBegin::Plane, PlaneEnd::Plane) = TranslatePlane(PlaneEnd, PlaneEnd.stütz - PlaneBegin.stütz)
 
-IsOnPlane(PL::Plane, x::AbstractVector, ProjectionOp::AbstractMatrix=ProjectionOperator(PL))::Bool = DistanceToPlane(PL, x, ProjectionOp) < 1e-14
+# Rounding errors in the distance scale with norms
+function IsOnPlane(PL::Plane, x::AbstractVector, ProjectionOp::AbstractMatrix=ProjectionOperator(PL); tol::Real=max(1e-13, length(x)*eps()))::Bool
+    DistanceToPlane(PL, x, ProjectionOp) ≤ tol * max(norm(x), norm(PL.stütz))
+end
 TranslatePlane(PL::Plane, v::AbstractVector) = Plane(PL.stütz + v, PL.Vx, PL.Vy, Projector(PL))
 RotatePlane(PL::Plane, rads::Real=π/2) = ((S,C) = sincos(rads);   Plane(PL.stütz, C*PL.Vx + S*PL.Vy, C*PL.Vy - S*PL.Vx))
 function RotationMatrix(PL::Plane, rads::Real)

@@ -70,6 +70,8 @@ function _IsAcceptableConstrainedSolution(objective_fixedt0::Function, ZerodCons
     norm(N' * (sense .* gobj)) <= StationarityTol * max(one(eltype(θ)), norm(gobj)) || return false
     ## Multiplier estimated from the stationarity condition sense·gobj + λ·gcon = 0
     λ = -sense * dot(gcon, gobj) / ngc
+    ## λ < 0 means `sense*objective` increases towards the interior of the confidence region, i.e. θ lies on the opposite side
+    λ < 0 && return false
     ObjectiveHessian! = GetHess!(ADmode, objective_fixedt0);    ConstraintHessian! = GetHess!(ADmode, ZerodConstraint)
     Hobj = similar(θ, n, n);    Hcon = similar(θ, n, n)
     ObjectiveHessian!(Hobj, θ);    ConstraintHessian!(Hcon, θ)
