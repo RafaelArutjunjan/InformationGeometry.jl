@@ -52,6 +52,9 @@ DM = DataModel(DataSet(1:4, [4.0, 5.0, 6.5, 9.0], [0.5, 0.45, 0.6, 1.0]), (x,p)-
 @test sum(isfinite, InformationGeometry.MLEuncertStd(DM)) == 2
 @test sum(isfinite, InformationGeometry.MLEuncertStd(DM; Safe=true)) == 1
 dm = FixNonIdentifiable(DM)
+# Fix parameters to given values without changing prediction
+mle = [1,1,100.];   dm = FixNonIdentifiable(DM, mle)
+@test EmbeddingMap(dm, MLE(dm)) ≈ EmbeddingMap(DM, mle)
 
 keep = map(isfinite, InformationGeometry.MLEuncertStd(DM))
 F = FisherMetric(DM, MLE(DM))

@@ -1,4 +1,4 @@
-using Test, InformationGeometry, Makie, LinearAlgebra, RecursiveArrayTools
+using Test, InformationGeometry, Makie, LinearAlgebra, RecursiveArrayTools, OrdinaryDiffEqTsit5, DataInterpolations
 const IG = InformationGeometry
 
 @testset "Makie vector field" begin
@@ -109,6 +109,13 @@ end
     @test Makie.plot(dsmulti, :IgnoreX; collapse=false) isa Figure
 end
 
+@testset "Makie bands with infinite width" begin
+    # Infinite widths must be drawn as gaps and not affect the limits of the axis
+    BandLimits(w) = (ax = Axis(Figure()[1, 1]);  Base.get_extension(IG, :InformationGeometryMakieExt).SafeBand!(ax, 1:4, -w, w);  autolimits!(ax);  ax.finallimits[])
+    @test BandLimits([Inf, 1, 2, 3]) == BandLimits([NaN, 1, 2, 3])
+    @test BandLimits([1, Inf, 2, 3]) == BandLimits([1, 2, 2, 3])
+end
+
 @testset "Makie missing data and composite datasets" begin
     ds = DataSetUncertain(collect(1:4), [2., 1., NaN, 2., 6., 3., 8., 4.], (4,1,2),
                           (x,y,c)->[exp(-c[1]), exp(-c[1])], IG.DefaultErrorModelSplitter(1), [0.]; verbose=false)
@@ -172,4 +179,37 @@ end
     @test Makie.plot(P2) isa Figure
     @test Makie.plot(P2[1], true; Confnum=1) isa Figure
     @test Makie.plot(P2, :PlotParameterTrajectories; BiLog=false) isa Figure
+end
+
+
+@testset "Makie solutions, geometry, and intervals" begin
+    GetAxis(fig) = only(filter(x->x isa Union{Axis,Axis3}, fig.content))
+    GetLines(fig) = [p.args[] for p in GetAxis(fig).scene.plots if p isa Makie.Lines]
+    helix = solve(ODEProblem((u,p,t)->[-u[2], u[1], 1.], [1.,0.,0.], (0.,1.)), Tsit5())
+    circle = solve(ODEProblem((u,p,t)->[-u[2], u[1]], [1.,0.], (0.,1.)), Tsit5())
+
+    # ODE solutions, also for planar solutions and geodesics
+    @test GetAxis(IG.VisualizeSolsMakie([helix, helix])) isa Axis3
+    @test length(GetLines(IG.VisualizeSolsMakie([helix, helix]; idxs=(1,2)))) == 2
+    PL = Plane([0.,0.,1.], [1.,0.,0.], [0.,1.,0.])
+    @test GetAxis(IG.VisualizeSolsMakie([PL, PL], [circle, circle])) isa Axis3
+    line = solve(ODEProblem((u,p,t)->[u[3], u[4], 0., 0.], [0.,0.,1.,2.], (0.,1.)), Tsit5())
+    xs, ys = only(GetLines(IG.VisualizeGeosMakie(line)))
+    @test ys ≈ 2xs
+    ts, ys = only(GetLines(Makie.plot(EmbeddedODESolution(helix, x->2x); idxs=(0,3), N=20)))
+    @test length(ts) == 20 && ys ≈ 2ts
+
+    # Names of parameters
+    dm = DataModel(DataSet(1:4, [3.,5.,7.,9.], 0.2ones(4)), ModelMap((x,p)->p[1]*x + p[2], (1,1,2); pnames=["a", "b"]), [2.,1.]; SkipOptim=true)
+    ax = GetAxis(IG.VisualizeSolsMakie(dm, circle))
+    @test (ax.xlabel[], ax.ylabel[]) == ("a", "b")
+
+    CI = ConfidenceIntervals(HyperCube([0.5,1.], [1.5,2.]), 1., [1.,1.5], 1, nothing, true, ["PPL(1)", "PPL(2)"], :PredictionProfiles)
+    @test GetLines(Makie.plot(CI)) == [([1,2], [0.5,1.]), ([1,2], [1.5,2.])]
+    @test Makie.plot([[CI, CI], [CI]]) isa Figure
+    @test only(GetLines(Makie.plot(HyperCube([0.,1.], [2.,3.])))) == ([0.,2.,2.,0.,0.], [1.,1.,3.,3.,1.])
+
+    @test Makie.plot([[1.,2.,3.], [2.,3.,4.]]) isa Figure
+    @test Makie.plot([QuadraticInterpolation([0.,1.,0.], [0.,1.,2.])]; plotdensity=50) isa Figure
+    @test IG.TracePlotMakie([[1.,2.], [1.5,2.5], [2.,3.]]) isa Figure
 end
