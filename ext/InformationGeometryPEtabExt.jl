@@ -38,6 +38,10 @@ for F in [:pdim, :getindex, :ysigma, :ysigmaProper, :yInvCov, :yInvCovProper,
         :ReconstructDataMatrices, :ReconstructYdataSigmaMatrix]
     @eval InformationGeometry.$F(P::AbstractPEtabBasedConditionGrid, args...; kwargs...) = InformationGeometry.$F(P.DM, args...; kwargs...)
 end
+# Avoid ambiguities with methods for AbstractDataModel which take parameters as second arg
+for F in [:ysigma, :ysigmaProper, :yInvCov, :yInvCovProper, :ReconstructYdataSigmaMatrix]
+    @eval InformationGeometry.$F(P::AbstractPEtabBasedConditionGrid, mle::AbstractVector{<:Number}, args...; kwargs...) = InformationGeometry.$F(P.DM, mle, args...; kwargs...)
+end
 # Only single arg
 for F in [:MLE, :LogLikeMLE, :pdim, :name, :LogPrior, :HasPrior, :Domain, :InDomain, :loglikelihood, :Score, :FisherMetric, :AutoMetric, :CostHessian,
         :Data, :Conditions, :ConditionNames, :Trafos, :DataspaceDim, :Predictor, :dPredictor, :pnames, :Pnames,
@@ -359,10 +363,15 @@ function GetNoiseFormulas(P::PEtabODEProblem, C::StringOrSymb)
     Dict(obs => (Formulas[obs] isa AbstractString ? Meta.parse(Formulas[obs]) : Formulas[obs]) for obs in GetObservablesInCondition(P, C))
 end
 
+# Whether a noise formula only consists of numbers and noise parameters from the measurements table which are not estimated
+IsConstantFormula(x, obs::Symbol, M::PEtab.ObservableNoiseMap) = x isa Number
+IsConstantFormula(x::Symbol, obs::Symbol, M::PEtab.ObservableNoiseMap) = any(j -> !M.estimate[j] && x === Symbol(:noiseParameter, j, :_, obs), eachindex(M.estimate))
+IsConstantFormula(x::Expr, obs::Symbol, M::PEtab.ObservableNoiseMap) = x.head === :call && all(a -> IsConstantFormula(a, obs, M), x.args[2:end])
+
 # Whether the uncertainties are not just given by constants
 function HasErrorModel(P::PEtabODEProblem, C::StringOrSymb)
     @unpack xindices, petab_measurements = P.model_info;    Formulas = GetNoiseFormulas(P, C)
-    !all(i -> xindices.xnoise_maps[i].single_constant || Formulas[petab_measurements.observable_id[i]] isa Number, GetMeasurementInds(P, C))
+    !all(i -> (obs = petab_measurements.observable_id[i];  IsConstantFormula(Formulas[obs], obs, xindices.xnoise_maps[i])), GetMeasurementInds(P, C))
 end
 
 # Estimated parameters which constitute the noise formula of an observable, either directly or via the noiseParameters column of the measurements table
@@ -379,8 +388,11 @@ Standard deviations at parameters `θ` for each measurement in condition `C`, us
 """
 function GetFixedDataUncertainty(P::PEtabODEProblem, C::StringOrSymb, θ::AbstractVector{<:Number}=MLE(P))
     inds = GetMeasurementInds(P, C);    maps = P.model_info.xindices.xnoise_maps[inds]
-    all(M -> M.single_constant, maps) && return [M.constant_values[1] for M in maps]
     @unpack time, observable_id = P.model_info.petab_measurements
+    # Only skip evaluating the noise formula if it is just the noise parameter itself. Otherwise, PEtab._sd is used for consistency with the likelihood,
+    # since older versions of PEtab ignore the noise formula if its only noise parameter is not estimated
+    Formulas = GetNoiseFormulas(P, C)
+    all(((M, obs),) -> M.single_constant && Formulas[obs] === Symbol(:noiseParameter1_, obs), zip(maps, observable_id[inds])) && return [M.constant_values[1] for M in maps]
     Predictor = ConditionPredictor(P, C; Error=true, verbose=false)
     xdynamic, _, xnoise, xnondynamic, x_ml_models = PEtab.split_x(collect(θ), P.model_info.xindices, P.probinfo.cache)
     Solution = SolveCondition(Predictor, time[inds], xdynamic, x_ml_models)
@@ -402,8 +414,8 @@ function GetConditionData(P::PEtabODEProblem, C::StringOrSymb=GetUniqueCondition
         return (any(isnan, Matrix(Ydf)) ? CompositeDataSet : DataSet)(Xdf, Ydf, Sdf; kwargs...)
     end
     σErrorModel = GetModelFunction(P; cid=name, Error=true)
-    # is σ^(-1)
-    yinverrormod(x, y, p) = inv.(σErrorModel(x, p))
+    # is σ^(-1), must be a number for a single observable
+    yinverrormod = length(kwargs.ynames) == 1 ? ((x, y, p) -> inv(only(σErrorModel(x, p)))) : ((x, y, p) -> inv.(σErrorModel(x, p)))
     ## xindices.ids[:noise] is unreliable since it only contains noise parameters from the measurements table
     DataSetUncertain(Xdf, Ydf, yinverrormod, Identity2Splitter, Mle; BesselCorrection, nerrorparameters=length(GetErrorParametersInCondition(P, name)), kwargs...)
 end
